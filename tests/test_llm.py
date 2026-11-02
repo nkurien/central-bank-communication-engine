@@ -152,15 +152,17 @@ def test_prompt_file_is_split_into_system_and_user(tmp_path: Path) -> None:
     assert prompt.render("Rates rose.") == "Sentence: Rates rose."
 
 
-def test_shipped_prompt_loads() -> None:
+@pytest.mark.parametrize("version", ["stance_v1", "stance_v2"])
+def test_shipped_prompt_loads(version: str) -> None:
     # Arrange
-    path = Path(__file__).parent.parent / "prompts" / "stance_v1.md"
+    path = Path(__file__).parent.parent / "prompts" / f"{version}.md"
 
     # Act
     prompt = Prompt.load(path)
 
     # Assert
-    assert "{sentence}" in prompt.user_template
+    assert prompt.version == version
+    assert prompt.user_template.count("{sentence}") == 1
 
 
 def test_excluded_list_describes_only_the_latest_call() -> None:
