@@ -1,4 +1,4 @@
-.PHONY: setup test lint ingest reparse eval-dev eval-test
+.PHONY: setup test lint ingest reparse eval-dev eval-test score
 
 setup:
 	uv sync
@@ -26,3 +26,8 @@ eval-dev:
 # Example: make eval-test ARGS="--frozen-run run-... --llm qwen3:4b --prompt prompts/stance_v2.md"
 eval-test:
 	uv run python -m cbce.cli eval-test $(ARGS)
+
+# Score ingested documents into stance_scores and doc_scores. Refuses on a dirty tree.
+# Examples: make score    make score ARGS="--no-baselines --no-encoder --llm qwen3:4b --frozen-run run-..."
+score:
+	uv run python -m cbce.cli score $(ARGS)

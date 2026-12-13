@@ -24,11 +24,13 @@ from cbce.ingest import ingest
 from cbce.reparse import reparse
 from cbce.scoring.llm import CallCache, LLMScorer, Prompt
 from cbce.scoring.llm_client import OllamaClient
+from cbce.scoring.statements import build_real_scorers, score_corpus, score_run_config
 from cbce.sources.base import Fetcher
 from cbce.sources.fed.adapter import FedAdapter
 from cbce.sources.fetch import http_fetch, rate_limited
 from cbce.store.ddl import create_schema
 from cbce.store.runs import DirtyTreeError
+from cbce.store.schema import Bank, DocType
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -67,6 +69,25 @@ def build_parser() -> argparse.ArgumentParser:
     test.add_argument("--cache", type=Path, default=Path("data/processed/cache"))
     test.add_argument("--llm", metavar="MODEL", help="local Ollama model matching the frozen run")
     test.add_argument("--prompt", type=Path, default=Path("prompts/stance_v2.md"))
+    sc = commands.add_parser(
+        "score",
+        help="score ingested documents into stance_scores and doc_scores",
+    )
+    sc.add_argument("--bank", default="fed", choices=[b.value for b in Bank])
+    sc.add_argument("--doc-type", default="statement", choices=[d.value for d in DocType])
+    sc.add_argument("--no-record", action="store_true", help="score only; write no run or scores")
+    sc.add_argument(
+        "--no-baselines", action="store_true", help="skip lm_tone, hand_list_v1 and finbert"
+    )
+    sc.add_argument("--no-encoder", action="store_true", help="skip the supervised encoder")
+    sc.add_argument("--llm", metavar="MODEL", help="also score with this frozen local Ollama model")
+    sc.add_argument("--prompt", type=Path, default=Path("prompts/stance_v2.md"))
+    sc.add_argument(
+        "--frozen-run", help="recorded dev run_id to verify --llm against (required with --llm)"
+    )
+    sc.add_argument("--db", type=Path, default=Path("data/processed/cbce.duckdb"))
+    sc.add_argument("--raw", type=Path, default=Path("data/raw"))
+    sc.add_argument("--cache", type=Path, default=Path("data/processed/cache"))
     return parser
 
 
@@ -152,6 +173,51 @@ def main(argv: Sequence[str] | None = None, *, fetch: Fetcher | None = None) -> 
             return 3
         print(format_table(metrics, split="test"))
         print(f"recorded as {run.run_id} (frozen from {args.frozen_run})")
+        return 0
+    if args.command == "score":
+        conn = duckdb.connect(str(args.db))
+        create_schema(conn)
+        logging.basicConfig(level=logging.INFO, format="%(message)s")
+        bank, doc_type = Bank(args.bank), DocType(args.doc_type)
+        llm_scorer, llm_config = _build_llm(conn, args.llm, args.prompt)
+        scorers = build_real_scorers(
+            args.raw,
+            args.cache,
+            include_baselines=not args.no_baselines,
+            include_encoder=not args.no_encoder,
+            llm=llm_scorer,
+        )
+        config = score_run_config(
+            bank,
+            doc_type,
+            include_baselines=not args.no_baselines,
+            include_encoder=not args.no_encoder,
+            llm=llm_config,
+            frozen_run_id=args.frozen_run,
+        )
+        try:
+            summary, run = score_corpus(
+                conn,
+                Path.cwd(),
+                bank,
+                doc_type,
+                scorers,
+                config,
+                frozen_run_id=args.frozen_run,
+                record=not args.no_record,
+            )
+        except (DirtyTreeError, FrozenRunError, ValueError) as error:
+            print(f"refused: {error}")
+            return 2
+        print(
+            f"documents={summary.documents} sentences={summary.sentences} "
+            f"scorers={','.join(summary.scorers)} stance_rows={summary.stance_rows} "
+            f"doc_rows={summary.doc_rows}"
+        )
+        if summary.excluded:
+            for name, ids in summary.excluded.items():
+                print(f"  excluded ({name}): {len(ids)}")
+        print(f"recorded as {run.run_id}" if run else "NOT RECORDED: nothing written to tables")
         return 0
     fetcher = fetch or rate_limited(http_fetch, args.interval)
     args.db.parent.mkdir(parents=True, exist_ok=True)
