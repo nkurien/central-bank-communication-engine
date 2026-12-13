@@ -1,4 +1,4 @@
-.PHONY: setup test lint ingest reparse eval-dev eval-test score
+.PHONY: setup test lint ingest reparse eval-dev eval-test score fetch-yields eval-events
 
 setup:
 	uv sync
@@ -31,3 +31,12 @@ eval-test:
 # Examples: make score    make score ARGS="--no-baselines --no-encoder --llm qwen3:4b --frozen-run run-..."
 score:
 	uv run python -m cbce.cli score $(ARGS)
+
+# Fetch FRED DGS2/DGS10 daily yields and build FOMC event windows. Needs CBCE_CONTACT set.
+fetch-yields:
+	uv run python -m cbce.cli fetch-yields $(ARGS)
+
+# FOMC yield event study (HC3 SE, permutation & placebo tests). Refuses on a dirty tree.
+# Example: make eval-events ARGS="--score-run run-..."
+eval-events:
+	uv run python -m cbce.cli eval-events $(ARGS)

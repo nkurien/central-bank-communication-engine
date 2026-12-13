@@ -21,6 +21,9 @@ from cbce.eval.test_report import (
     real_test_predictions,
 )
 from cbce.ingest import ingest
+from cbce.market.event_study import format_event_study_table, run_event_study
+from cbce.market.events import build_events
+from cbce.market.fred import ingest_fred_yields
 from cbce.reparse import reparse
 from cbce.scoring.llm import CallCache, LLMScorer, Prompt
 from cbce.scoring.llm_client import OllamaClient
@@ -88,6 +91,28 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--db", type=Path, default=Path("data/processed/cbce.duckdb"))
     sc.add_argument("--raw", type=Path, default=Path("data/raw"))
     sc.add_argument("--cache", type=Path, default=Path("data/processed/cache"))
+    fy = commands.add_parser(
+        "fetch-yields", help="fetch FRED DGS2/DGS10 daily yields and build FOMC event windows"
+    )
+    fy.add_argument("--interval", type=float, default=1.0, help="seconds between FRED requests")
+    fy.add_argument("--bank", default="fed", choices=[b.value for b in Bank])
+    fy.add_argument("--doc-type", default="statement", choices=[d.value for d in DocType])
+    fy.add_argument("--db", type=Path, default=Path("data/processed/cbce.duckdb"))
+    fy.add_argument("--raw", type=Path, default=Path("data/raw"))
+    ev = commands.add_parser(
+        "eval-events", help="run FOMC yield event study on recorded document scores"
+    )
+    ev.add_argument(
+        "--score-run",
+        action="append",
+        required=True,
+        dest="score_runs",
+        help="run_id from `score` (pass multiple times to combine baseline + LLM runs)",
+    )
+    ev.add_argument("--bank", default="fed", choices=[b.value for b in Bank])
+    ev.add_argument("--doc-type", default="statement", choices=[d.value for d in DocType])
+    ev.add_argument("--no-record", action="store_true", help="print only; do not record a run")
+    ev.add_argument("--db", type=Path, default=Path("data/processed/cbce.duckdb"))
     return parser
 
 
@@ -218,6 +243,34 @@ def main(argv: Sequence[str] | None = None, *, fetch: Fetcher | None = None) -> 
             for name, ids in summary.excluded.items():
                 print(f"  excluded ({name}): {len(ids)}")
         print(f"recorded as {run.run_id}" if run else "NOT RECORDED: nothing written to tables")
+        return 0
+    if args.command == "fetch-yields":
+        fetcher = fetch or rate_limited(http_fetch, args.interval)
+        args.db.parent.mkdir(parents=True, exist_ok=True)
+        conn = duckdb.connect(str(args.db))
+        create_schema(conn)
+        report = ingest_fred_yields(conn, args.raw, fetcher)
+        events = build_events(conn, bank=Bank(args.bank), doc_type=DocType(args.doc_type))
+        counts = " ".join(f"{k}={v}" for k, v in sorted(report.series_counts.items()))
+        print(f"{counts} events={len(events)}")
+        return 0
+    if args.command == "eval-events":
+        conn = duckdb.connect(str(args.db))
+        create_schema(conn)
+        try:
+            metrics, run = run_event_study(
+                conn,
+                Path.cwd(),
+                args.score_runs,
+                bank=Bank(args.bank),
+                doc_type=DocType(args.doc_type),
+                record=not args.no_record,
+            )
+        except (DirtyTreeError, ValueError) as error:
+            print(f"refused: {error}")
+            return 2
+        print(format_event_study_table(metrics))
+        print(f"recorded as {run.run_id}" if run else "NOT RECORDED: not usable for any figure")
         return 0
     fetcher = fetch or rate_limited(http_fetch, args.interval)
     args.db.parent.mkdir(parents=True, exist_ok=True)

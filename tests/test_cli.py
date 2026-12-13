@@ -32,6 +32,13 @@ def fake_fetch(url: str) -> FetchResult:
             id="eval_test_frozen_run",
         ),
         pytest.param(["score", "--bank", "fed"], "doc_type", "statement", id="score_defaults"),
+        pytest.param(["fetch-yields"], "interval", 1.0, id="fetch_yields_defaults"),
+        pytest.param(
+            ["eval-events", "--score-run", "run-1", "--score-run", "run-2"],
+            "score_runs",
+            ["run-1", "run-2"],
+            id="eval_events_multiple_runs",
+        ),
     ],
 )
 def test_parser_options(argv: list[str], attribute: str, expected: object) -> None:
