@@ -91,9 +91,9 @@ def build_metrics(
     }
 
 
-def format_table(metrics: Mapping[str, Any]) -> str:
+def format_table(metrics: Mapping[str, Any], *, split: str = "dev") -> str:
     lines = [
-        f"dev n={metrics['n_sentences']}, {metrics['n_year_clusters']} year-clusters, "
+        f"{split} n={metrics['n_sentences']}, {metrics['n_year_clusters']} year-clusters, "
         "95% percentile CI",
     ]
     ranked = sorted(metrics["scorers"].items(), key=lambda kv: -kv[1]["macro_f1"])

@@ -1,4 +1,4 @@
-.PHONY: setup test lint ingest reparse eval-dev
+.PHONY: setup test lint ingest reparse eval-dev eval-test
 
 setup:
 	uv sync
@@ -21,3 +21,8 @@ reparse:
 # Examples: make eval-dev    make eval-dev ARGS="--no-record --no-encoder"
 eval-dev:
 	uv run python -m cbce.cli eval-dev $(ARGS)
+
+# One-shot held-out test-split table against a recorded frozen dev run. Refuses on a dirty tree.
+# Example: make eval-test ARGS="--frozen-run run-... --llm qwen3:4b --prompt prompts/stance_v2.md"
+eval-test:
+	uv run python -m cbce.cli eval-test $(ARGS)

@@ -25,6 +25,12 @@ def fake_fetch(url: str) -> FetchResult:
         pytest.param(["ingest"], "interval", 3.0, id="default_interval_is_polite"),
         pytest.param(["ingest", "--limit", "10"], "limit", 10, id="limit"),
         pytest.param(["ingest", "--refetch"], "refetch", True, id="refetch"),
+        pytest.param(
+            ["eval-test", "--frozen-run", "run-1", "--llm", "qwen3:4b"],
+            "frozen_run",
+            "run-1",
+            id="eval_test_frozen_run",
+        ),
     ],
 )
 def test_parser_options(argv: list[str], attribute: str, expected: object) -> None:

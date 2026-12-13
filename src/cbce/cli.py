@@ -14,6 +14,12 @@ from cbce.eval.dev_report import (
     format_table,
     real_predictions,
 )
+from cbce.eval.test_report import (
+    FrozenRunError,
+    eval_test,
+    eval_test_config,
+    real_test_predictions,
+)
 from cbce.ingest import ingest
 from cbce.reparse import reparse
 from cbce.scoring.llm import CallCache, LLMScorer, Prompt
@@ -50,7 +56,38 @@ def build_parser() -> argparse.ArgumentParser:
     dev.add_argument("--cache", type=Path, default=Path("data/processed/cache"))
     dev.add_argument("--llm", metavar="MODEL", help="also score with this local Ollama model")
     dev.add_argument("--prompt", type=Path, default=Path("prompts/stance_v1.md"))
+    test = commands.add_parser(
+        "eval-test",
+        help="score a frozen prompt and all baselines once on the held-out test split",
+    )
+    test.add_argument("--frozen-run", required=True, help="recorded dev run_id to verify against")
+    test.add_argument("--no-encoder", action="store_true", help="skip the supervised encoder")
+    test.add_argument("--db", type=Path, default=Path("data/processed/cbce.duckdb"))
+    test.add_argument("--raw", type=Path, default=Path("data/raw"))
+    test.add_argument("--cache", type=Path, default=Path("data/processed/cache"))
+    test.add_argument("--llm", metavar="MODEL", help="local Ollama model matching the frozen run")
+    test.add_argument("--prompt", type=Path, default=Path("prompts/stance_v2.md"))
     return parser
+
+
+def _build_llm(
+    conn: duckdb.DuckDBPyConnection, model: str | None, prompt_path: Path
+) -> tuple[LLMScorer | None, dict[str, object] | None]:
+    if not model:
+        return None, None
+    client = OllamaClient.connect(model)
+    prompt = Prompt.load(prompt_path)
+    llm_scorer = LLMScorer(client, prompt, CallCache(conn))
+    llm_config: dict[str, object] = {
+        "model": client.model,
+        "model_version": client.model_version,
+        "prompt_version": prompt.version,
+        "prompt_sha256": prompt.sha256,
+        "temperature": 0,
+        "seed": 0,
+        "think": False,
+    }
+    return llm_scorer, llm_config
 
 
 def main(argv: Sequence[str] | None = None, *, fetch: Fetcher | None = None) -> int:
@@ -68,20 +105,7 @@ def main(argv: Sequence[str] | None = None, *, fetch: Fetcher | None = None) -> 
         conn = duckdb.connect(str(args.db))
         create_schema(conn)
         logging.basicConfig(level=logging.INFO, format="%(message)s")
-        llm_scorer, llm_config = None, None
-        if args.llm:
-            client = OllamaClient.connect(args.llm)
-            prompt = Prompt.load(args.prompt)
-            llm_scorer = LLMScorer(client, prompt, CallCache(conn))
-            llm_config = {
-                "model": client.model,
-                "model_version": client.model_version,
-                "prompt_version": prompt.version,
-                "prompt_sha256": prompt.sha256,
-                "temperature": 0,
-                "seed": 0,
-                "think": False,
-            }
+        llm_scorer, llm_config = _build_llm(conn, args.llm, args.prompt)
         try:
             metrics, run = eval_dev(
                 conn,
@@ -99,8 +123,35 @@ def main(argv: Sequence[str] | None = None, *, fetch: Fetcher | None = None) -> 
         except ExcludedSentencesError as error:
             print(f"not recorded: {error}")
             return 3
-        print(format_table(metrics))
+        print(format_table(metrics, split="dev"))
         print(f"recorded as {run.run_id}" if run else "NOT RECORDED: not usable for any figure")
+        return 0
+    if args.command == "eval-test":
+        conn = duckdb.connect(str(args.db))
+        create_schema(conn)
+        logging.basicConfig(level=logging.INFO, format="%(message)s")
+        llm_scorer, llm_config = _build_llm(conn, args.llm, args.prompt)
+        try:
+            metrics, run = eval_test(
+                conn,
+                Path.cwd(),
+                args.raw,
+                args.frozen_run,
+                real_test_predictions(
+                    args.raw, args.cache, include_encoder=not args.no_encoder, llm=llm_scorer
+                ),
+                eval_test_config(
+                    args.frozen_run, include_encoder=not args.no_encoder, llm=llm_config
+                ),
+            )
+        except (DirtyTreeError, FrozenRunError) as error:
+            print(f"refused: {error}")
+            return 2
+        except ExcludedSentencesError as error:
+            print(f"not recorded: {error}")
+            return 3
+        print(format_table(metrics, split="test"))
+        print(f"recorded as {run.run_id} (frozen from {args.frozen_run})")
         return 0
     fetcher = fetch or rate_limited(http_fetch, args.interval)
     args.db.parent.mkdir(parents=True, exist_ok=True)
