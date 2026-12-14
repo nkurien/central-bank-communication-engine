@@ -1,9 +1,7 @@
-/* Shared UI primitives: responsive popover navbar, two-state theme toggle, safe DOM/SVG helpers. */
+/* Shared UI primitives: responsive popover navbar (with zero-dependency fallback),
+   two-state theme toggle, and safe DOM/SVG helpers. */
 
-// Feature-detect native Popover API before loading any polyfill.
-if (!Object.hasOwn(HTMLElement.prototype, "popover")) {
-  import("https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js").catch(() => {});
-}
+const HAS_NATIVE_POPOVER = Object.hasOwn(HTMLElement.prototype, "popover");
 
 const STORAGE_KEY = "color-scheme";
 const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
@@ -60,7 +58,24 @@ export function initNavbar() {
   const header = document.querySelector(".site-header");
   const inner = header?.querySelector(".header-inner");
   const menu = header?.querySelector(".site-menu");
+  const trigger = header?.querySelector(".menu-button");
   if (!header || !inner || !menu) return;
+
+  // Lightweight self-hosted fallback for browsers without native Popover API.
+  if (!HAS_NATIVE_POPOVER && trigger) {
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.addEventListener("click", () => {
+      const open = menu.classList.toggle("is-open");
+      trigger.setAttribute("aria-expanded", String(open));
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && menu.classList.contains("is-open")) {
+        menu.classList.remove("is-open");
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.focus();
+      }
+    });
+  }
 
   let lastCollapsedWidth = 0;
 
@@ -73,28 +88,35 @@ export function initNavbar() {
 
     let wasOpen = false;
     try {
-      wasOpen = !wasWide && menu.matches(":popover-open");
+      wasOpen = HAS_NATIVE_POPOVER
+        ? !wasWide && menu.matches(":popover-open")
+        : !wasWide && menu.classList.contains("is-open");
     } catch {
       wasOpen = false;
     }
 
     header.classList.add("is-measuring", "is-wide");
     menu.removeAttribute("popover");
+    menu.classList.remove("is-open");
     const fits = inner.scrollWidth <= inner.clientWidth + 1;
 
     if (fits) {
       lastCollapsedWidth = 0;
     } else {
       header.classList.remove("is-wide");
-      menu.setAttribute("popover", "auto");
-      lastCollapsedWidth = width;
-      if (wasOpen && typeof menu.showPopover === "function") {
-        try {
-          menu.showPopover();
-        } catch {
-          // ignore if unavailable
+      if (HAS_NATIVE_POPOVER) {
+        menu.setAttribute("popover", "auto");
+        if (wasOpen && typeof menu.showPopover === "function") {
+          try {
+            menu.showPopover();
+          } catch {
+            // ignore if unavailable
+          }
         }
+      } else if (wasOpen) {
+        menu.classList.add("is-open");
       }
+      lastCollapsedWidth = width;
     }
 
     requestAnimationFrame(() => header.classList.remove("is-measuring"));

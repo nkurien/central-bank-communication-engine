@@ -1,8 +1,10 @@
 {
-  "generated_at": "2026-12-14T01:18:37.974298+00:00",
+  "generated_at": "2026-12-14T01:58:19.182957+00:00",
   "bank": "fed",
   "doc_type": "statement",
   "statement_count": 228,
+  "unique_sentences": 1442,
+  "total_sentences": 2888,
   "first_date": "1999-05-18",
   "last_date": "2026-10-28",
   "run_ids": {

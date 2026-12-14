@@ -286,9 +286,14 @@ a:hover {
 }
 
 @supports not selector(:popover-open) {
-  [popover]:not(.\:popover-open) {
+  .site-menu:not(.is-open) {
     display: none;
   }
+}
+
+.site-menu.is-open {
+  display: grid;
+  gap: 0.25rem;
 }
 
 .site-menu {
@@ -648,6 +653,43 @@ h3 {
 
 .readout-bar strong {
   font-family: var(--font-mono);
+}
+
+.data-disclosure {
+  margin-block-start: 0.9rem;
+}
+
+.data-disclosure summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--muted);
+  padding-block: 0.25rem;
+}
+
+.data-disclosure summary:hover {
+  color: var(--ink);
+}
+
+.data-disclosure[open] summary {
+  margin-block-end: 0.6rem;
+}
+
+.null-callout ul {
+  margin: 0.6rem 0 0.5rem;
+  padding-inline-start: 1.2rem;
+  color: var(--muted);
+}
+
+.null-callout li {
+  margin-block-end: 0.3rem;
+  font-size: 0.92rem;
+}
+
+.caveat-note {
+  margin: 0 0 1.25rem;
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 
 /* --- Responsive Tables (MWG responsive-table pattern) --- */

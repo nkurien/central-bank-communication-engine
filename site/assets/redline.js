@@ -82,19 +82,29 @@ function renderSentenceCard(item) {
 }
 
 async function init() {
-  const data = await loadJson("data/redlines.json");
-  const statements = data.statements;
-  const byId = new Map(statements.map((s, i) => [s.doc_id, i]));
+  const indexData = await loadJson("data/redlines_index.json");
+  const indexList = indexData.statements;
+  const byId = new Map(indexList.map((s, i) => [s.doc_id, i]));
+  const yearCache = new Map();
+
+  async function loadStatementDetail(entry) {
+    if (!yearCache.has(entry.year)) {
+      const yrData = await loadJson(`data/redlines/${entry.year}.json`);
+      const map = new Map(yrData.statements.map((s) => [s.doc_id, s]));
+      yearCache.set(entry.year, map);
+    }
+    return yearCache.get(entry.year).get(entry.doc_id);
+  }
 
   const metaBar = document.getElementById("redline-meta");
   metaBar.replaceChildren(
-    el("span", { text: `${statements.length} statements` }),
-    runBadge(data.run_ids.llm, "AI run")
+    el("span", { text: `${indexList.length} statements` }),
+    runBadge(indexData.run_ids.llm, "AI run")
   );
 
   const select = document.getElementById("meeting-select");
-  for (let i = statements.length - 1; i >= 0; i--) {
-    const s = statements[i];
+  for (let i = indexList.length - 1; i >= 0; i--) {
+    const s = indexList[i];
     const diffStr = fmtSigned(s.diffs.llm, 2);
     select.append(
       el("option", {
@@ -106,8 +116,9 @@ async function init() {
 
   const params = new URLSearchParams(window.location.search);
   const requested = params.get("doc");
-  let currentIdx = requested && byId.has(requested) ? byId.get(requested) : statements.length - 1;
+  let currentIdx = requested && byId.has(requested) ? byId.get(requested) : indexList.length - 1;
   let changesOnly = false;
+  let renderToken = 0;
 
   const prevBtn = document.getElementById("prev-btn");
   const nextBtn = document.getElementById("next-btn");
@@ -116,15 +127,25 @@ async function init() {
   const summaryEl = document.getElementById("release-summary");
   const listEl = document.getElementById("redline-list");
 
-  function render() {
-    const s = statements[currentIdx];
+  async function render() {
+    const token = ++renderToken;
+    const entry = indexList[currentIdx];
     select.value = String(currentIdx);
     prevBtn.disabled = currentIdx === 0;
-    nextBtn.disabled = currentIdx === statements.length - 1;
+    nextBtn.disabled = currentIdx === indexList.length - 1;
 
     const url = new URL(window.location.href);
-    url.searchParams.set("doc", s.doc_id);
+    url.searchParams.set("doc", entry.doc_id);
     window.history.replaceState({}, "", url);
+
+    listEl.replaceChildren(el("p", { class: "lead", text: "Loading statement…" }));
+    const s = await loadStatementDetail(entry);
+    if (token !== renderToken || !s) return;
+
+    const windowLabel =
+      s.window_start && s.window_end
+        ? `${fmtDate(s.window_start)} → ${fmtDate(s.window_end)}`
+        : "window unavailable";
 
     summaryEl.replaceChildren(
       el("div", { class: "stat-block" }, [
@@ -144,11 +165,11 @@ async function init() {
         }),
       ]),
       el("div", { class: "stat-block" }, [
-        el("p", { class: "stat-label", text: "Same-day bond move" }),
+        el("p", { class: "stat-label", text: "Yield change over window" }),
         el("p", { class: "stat-value", text: fmtSigned(s.yield_change_2y_bps, 1, " bps") }),
         el("p", {
           class: "stat-note",
-          text: `2-year Treasury · 10-year ${fmtSigned(s.yield_change_10y_bps, 1, " bps")}`,
+          text: `2Y (${windowLabel}) · 10Y ${fmtSigned(s.yield_change_10y_bps, 1, " bps")}`,
         }),
       ]),
       el("div", { class: "stat-block" }, [
@@ -193,7 +214,7 @@ async function init() {
     }
   });
   nextBtn.addEventListener("click", () => {
-    if (currentIdx < statements.length - 1) {
+    if (currentIdx < indexList.length - 1) {
       currentIdx += 1;
       render();
     }
@@ -222,8 +243,8 @@ async function init() {
   for (const jump of ICONIC_DATES) {
     const idx =
       jump.date === null
-        ? statements.length - 1
-        : statements.findIndex((s) => s.date === jump.date);
+        ? indexList.length - 1
+        : indexList.findIndex((s) => s.date === jump.date);
     if (idx < 0) continue;
     jumpsBar.append(
       el("button", {
@@ -238,7 +259,7 @@ async function init() {
     );
   }
 
-  render();
+  await render();
 }
 
 init().catch((err) => {

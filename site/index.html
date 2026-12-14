@@ -65,30 +65,30 @@
       <h1>How the Fed’s tone has shifted across five rate cycles.</h1>
       <p class="lead">
         Every post-meeting FOMC statement since 1999, read sentence by sentence for whether it
-        leans toward tighter or looser monetary policy, then checked against same-day moves in US
-        bond yields.
+        leans toward tighter or looser monetary policy, then checked against moves in US bond
+        yields.
       </p>
 
       <section class="finding-banner" aria-label="Summary">
         <div class="stat-block">
           <p class="stat-label">Statements covered</p>
-          <p class="stat-value"><span id="stat-count">228</span></p>
-          <p class="stat-note"><span id="stat-span">1999–2026</span> · 2,888 sentences</p>
+          <p class="stat-value" id="stat-count">—</p>
+          <p class="stat-note" id="stat-span">Loading archive…</p>
         </div>
         <div class="stat-block">
           <p class="stat-label">Held-out macro-F1</p>
-          <p class="stat-value">0.62 / 0.59</p>
-          <p class="stat-note">Fine-tuned classifier (0.620) vs. local AI (0.588) on unseen years</p>
+          <p class="stat-value" id="stat-f1">—</p>
+          <p class="stat-note" id="stat-f1-note">Loading test benchmark…</p>
         </div>
         <div class="stat-block">
           <p class="stat-label">Link to 2-year yields</p>
-          <p class="stat-value">None found</p>
-          <p class="stat-note">+2.5 bps per full tone shift (indistinguishable from noise)</p>
+          <p class="stat-value" id="stat-yield">—</p>
+          <p class="stat-note" id="stat-yield-note">Loading event study…</p>
         </div>
         <div class="stat-block">
           <p class="stat-label">Memorisation checks</p>
-          <p class="stat-value">No sign found</p>
-          <p class="stat-note">Small-sample checks (n = 13 / 100 / 25); cannot rule out exposure</p>
+          <p class="stat-value" id="stat-leak">—</p>
+          <p class="stat-note" id="stat-leak-note">Loading diagnostics…</p>
         </div>
       </section>
 
@@ -96,13 +96,14 @@
         <div class="figure-header">
           <div>
             <h2 id="timeline-heading" class="figure-title">
-              Statement tone tracks each rate cycle, while FinBERT reads 2022 tightening
-              backwards.
+              Language model tone tracks each rate cycle; FinBERT flips negative in 2022 and the
+              classifier stays flat.
             </h2>
             <p class="figure-subtitle">
               Scores run from +1 (every sentence points to tighter policy) to −1 (every sentence
-              points to easier policy). Hover a meeting to read its numbers, or click to inspect
-              its wording changes.
+              points to easier policy). Opens on a 4-meeting rolling average; switch to Per
+              meeting for raw scores. Hover, tap, or use left/right arrow keys to inspect a
+              meeting.
             </p>
           </div>
         </div>
@@ -116,21 +117,30 @@
           <div id="timeline-chart">Loading timeline…</div>
           <div id="timeline-readout" class="readout-bar" aria-live="polite"></div>
           <p class="chart-footnote">
-            <span>Shaded bands mark major easing and tightening periods.</span>
+            <span>
+              Shaded bands mark Fed easing, zero-rate (Dec 2008–Dec 2015), and hiking periods
+              (author-selected target-rate dates).
+            </span>
             <span id="timeline-meta" class="figure-meta"></span>
           </p>
         </div>
+
+        <details class="data-disclosure">
+          <summary>View annual summary table</summary>
+          <div id="timeline-table"></div>
+        </details>
       </section>
 
       <section class="figure-panel" aria-labelledby="topic-heading">
         <div class="figure-header">
           <div>
             <h2 id="topic-heading" class="figure-title">
-              Financial stress sentences lean strongly dovish; inflation and jobs lean hawkish.
+              Financial stability sentences lean dovish; inflation and jobs lean hawkish.
             </h2>
-            <p class="figure-subtitle">
-              Average tone across all 228 statements by policy topic, as labelled by the local
-              language model.
+            <p id="topic-subtitle" class="figure-subtitle">
+              Raw sentence levels from the local language model. Boilerplate sentences repeated
+              across meetings are counted each time; note that the model over-calls hawkish on
+              held-out sentences (see Method) and small topics carry wide uncertainty.
             </p>
           </div>
         </div>
@@ -138,10 +148,15 @@
         <div class="chart-frame">
           <div id="topic-chart">Loading topic breakdown…</div>
           <p class="chart-footnote">
-            <span>Positive values lean toward tighter policy; negative values toward easier policy.</span>
+            <span>Bars show mean score across all sentence occurrences; table below also lists unique-text averages.</span>
             <span id="topic-meta" class="figure-meta"></span>
           </p>
         </div>
+
+        <details class="data-disclosure">
+          <summary>View topic breakdown table</summary>
+          <div id="topic-table"></div>
+        </details>
       </section>
     </main>
 

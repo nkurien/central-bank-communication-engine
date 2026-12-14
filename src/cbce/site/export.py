@@ -1,6 +1,7 @@
 """Export run-traceable JSON files for the static site (`site/data/`).
 
-Hard rule 8: every exported figure traces to a recorded `run_id`, `git_sha`, and `config_hash`.
+Hard rule 8: every exported figure traces to a recorded `run_id`, `git_sha`, and `config_hash`,
+and cross-run consistency (matching frozen prompt/model hashes and single test run) is verified.
 Licence rule: no sentences from "Trillion Dollar Words" (CC BY-NC 4.0) are ever exported.
 Only public Federal Reserve statement texts and aggregate metrics are written.
 """
@@ -64,11 +65,52 @@ def _load_runs(conn: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
     return parsed
 
 
+def verify_run_consistency(runs_by_id: dict[str, dict[str, Any]], sel: SiteRunSelection) -> None:
+    """Verify that the selected runs share the same frozen LLM prompt/weights and lineage."""
+    test_cfg = runs_by_id[sel.test_run_id]["config"]
+    llm_score_cfg = runs_by_id[sel.llm_score_run_id]["config"]
+    event_cfg = runs_by_id[sel.event_study_run_id]["config"]
+
+    test_llm = test_cfg.get("scorers", {}).get("llm")
+    score_llm = llm_score_cfg.get("scorers", {}).get("llm")
+    if test_llm and score_llm:
+        for field in ("model", "model_version", "prompt_version", "prompt_sha256"):
+            if test_llm.get(field) != score_llm.get(field):
+                raise ValueError(
+                    f"LLM mismatch between test run ({sel.test_run_id}) and statement score run "
+                    f"({sel.llm_score_run_id}) on {field}: "
+                    f"{test_llm.get(field)!r} != {score_llm.get(field)!r}"
+                )
+
+    ev_score_runs = set(event_cfg.get("score_run_ids", []))
+    expected_score_runs = {sel.baseline_score_run_id, sel.llm_score_run_id}
+    if ev_score_runs and not expected_score_runs.issubset(ev_score_runs):
+        raise ValueError(
+            f"event study run ({sel.event_study_run_id}) used {sorted(ev_score_runs)}, "
+            f"which do not match exported score runs {sorted(expected_score_runs)}"
+        )
+
+    if sel.leakage_run_id and sel.leakage_run_id in runs_by_id:
+        lk_cfg = runs_by_id[sel.leakage_run_id]["config"]
+        lk_llm_run = lk_cfg.get("llm_score_run_id")
+        if lk_llm_run and lk_llm_run != sel.llm_score_run_id:
+            raise ValueError(
+                f"leakage run ({sel.leakage_run_id}) references {lk_llm_run}, "
+                f"not {sel.llm_score_run_id}"
+            )
+
+
 def select_latest_runs(conn: duckdb.DuckDBPyConnection) -> SiteRunSelection:
-    """Resolve the latest recorded run of each stage from the `runs` ledger."""
+    """Resolve and validate the recorded runs for each stage from the `runs` ledger.
+
+    Refuses if more than one held-out test run exists (hard rule 3: the test split is read once)
+    or if the latest scoring, event-study and test runs do not share the same frozen LLM config.
+    """
     runs = _load_runs(conn)
+    runs_by_id = {r["run_id"]: r for r in runs}
+
+    test_runs: list[str] = []
     dev_id: str | None = None
-    test_id: str | None = None
     baseline_score_id: str | None = None
     llm_score_id: str | None = None
     event_study_id: str | None = None
@@ -78,7 +120,7 @@ def select_latest_runs(conn: duckdb.DuckDBPyConnection) -> SiteRunSelection:
         cfg = r["config"]
         kind = cfg.get("kind")
         if cfg.get("eval_split") == "test":
-            test_id = r["run_id"]
+            test_runs.append(r["run_id"])
         elif kind == "corpus_score":
             scorers = set(cfg.get("scorers", {}))
             if "llm" in scorers:
@@ -91,6 +133,19 @@ def select_latest_runs(conn: duckdb.DuckDBPyConnection) -> SiteRunSelection:
             leakage_id = r["run_id"]
         elif "split" in cfg and "scorers" in cfg:
             dev_id = r["run_id"]
+
+    if len(test_runs) > 1:
+        raise ValueError(
+            f"expected a single held-out test run, found {len(test_runs)}: {test_runs}; "
+            "pass an explicit SiteRunSelection to export"
+        )
+    test_id = test_runs[0] if test_runs else None
+
+    # Prefer the exact frozen dev run referenced by the test run when present.
+    if test_id:
+        frozen_ref = runs_by_id[test_id]["config"].get("frozen_run_id")
+        if frozen_ref and frozen_ref in runs_by_id:
+            dev_id = frozen_ref
 
     missing = [
         name
@@ -106,7 +161,7 @@ def select_latest_runs(conn: duckdb.DuckDBPyConnection) -> SiteRunSelection:
         raise ValueError(f"cannot export site: missing recorded runs for {', '.join(missing)}")
 
     assert test_id and baseline_score_id and llm_score_id and event_study_id
-    return SiteRunSelection(
+    sel = SiteRunSelection(
         dev_run_id=dev_id,
         test_run_id=test_id,
         baseline_score_run_id=baseline_score_id,
@@ -114,6 +169,8 @@ def select_latest_runs(conn: duckdb.DuckDBPyConnection) -> SiteRunSelection:
         event_study_run_id=event_study_id,
         leakage_run_id=leakage_id,
     )
+    verify_run_consistency(runs_by_id, sel)
+    return sel
 
 
 def _write_json(path: Path, payload: Any, *, compact: bool = False) -> None:
@@ -134,11 +191,11 @@ def export_site_data(
     doc_type: DocType = DocType.STATEMENT,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> ExportReport:
-    """Export manifest, timeline, redlines and evidence JSON files into `output_dir`."""
+    """Export manifest, timeline, sharded per-year redlines, and evidence JSON into `output_dir`."""
     runs_by_id = {r["run_id"]: r for r in _load_runs(conn)}
     sel = selection or select_latest_runs(conn)
+    verify_run_consistency(runs_by_id, sel)
 
-    # Load all statements chronologically.
     doc_rows = conn.execute(
         """
         SELECT d.doc_id, CAST(d.published_at AS VARCHAR), d.published_at_precision,
@@ -154,7 +211,6 @@ def export_site_data(
     if not doc_rows:
         raise ValueError(f"no documents found for {bank.value}/{doc_type.value}")
 
-    # Load sentences grouped by doc_id.
     sent_rows = conn.execute(
         """
         SELECT s.sentence_id, s.doc_id, s.position, s.text, s.section
@@ -166,12 +222,13 @@ def export_site_data(
         [bank.value, doc_type.value],
     ).fetchall()
     sents_by_doc: dict[str, list[Sentence]] = defaultdict(list)
+    sent_text_by_id: dict[str, str] = {}
     for sid, doc_id, pos, text, section in sent_rows:
         sents_by_doc[doc_id].append(
             Sentence(sentence_id=sid, doc_id=doc_id, position=pos, text=text, section=section)
         )
+        sent_text_by_id[sid] = text
 
-    # Load doc_scores from baseline + llm scoring runs.
     doc_score_rows = conn.execute(
         """
         SELECT doc_id, scorer, topic, score, diff_vs_previous
@@ -190,7 +247,6 @@ def export_site_data(
         elif scorer == "llm":
             topic_scores[doc_id][topic] = round(float(score), 4)
 
-    # Load sentence-level stance_scores for LLM (topic, stance, confidence, evidence) and encoder.
     stance_rows = conn.execute(
         """
         SELECT sentence_id, scorer, topic, stance, confidence, evidence
@@ -202,7 +258,8 @@ def export_site_data(
     ).fetchall()
     llm_by_sent: dict[str, dict[str, Any]] = {}
     enc_by_sent: dict[str, str] = {}
-    topic_counts: dict[str, list[float]] = defaultdict(list)
+    topic_vals: dict[str, list[float]] = defaultdict(list)
+    topic_unique: dict[str, dict[str, float]] = defaultdict(dict)
     for sid, scorer, topic, stance, conf, evidence in stance_rows:
         if scorer == "llm":
             llm_by_sent[sid] = {
@@ -212,13 +269,15 @@ def export_site_data(
                 "evidence": evidence,
             }
             val = 1.0 if stance == "hawkish" else (-1.0 if stance == "dovish" else 0.0)
-            topic_counts[topic].append(val)
+            topic_vals[topic].append(val)
+            if sid in sent_text_by_id:
+                topic_unique[topic][sent_text_by_id[sid]] = val
         elif scorer == "encoder":
             enc_by_sent[sid] = stance
 
-    # Build timeline and redline payloads.
     timeline_items: list[dict[str, Any]] = []
-    redline_items: list[dict[str, Any]] = []
+    redline_index: list[dict[str, Any]] = []
+    redlines_by_year: dict[int, list[dict[str, Any]]] = defaultdict(list)
     annual_buckets: dict[int, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
 
     prev_doc_id: str | None = None
@@ -237,6 +296,8 @@ def export_site_data(
 
         dy2_bps = None if dy2 is None else round(float(dy2) * 100.0, 2)
         dy10_bps = None if dy10 is None else round(float(dy10) * 100.0, 2)
+        ws_iso = w_start.isoformat() if w_start else None
+        we_iso = w_end.isoformat() if w_end else None
 
         timeline_items.append(
             {
@@ -250,8 +311,8 @@ def export_site_data(
                 "scores": scores,
                 "diffs": diffs,
                 "topics": topic_scores.get(doc_id, {}),
-                "window_start": w_start.isoformat() if w_start else None,
-                "window_end": w_end.isoformat() if w_end else None,
+                "window_start": ws_iso,
+                "window_end": we_iso,
                 "yield_change_2y_bps": dy2_bps,
                 "yield_change_10y_bps": dy10_bps,
             }
@@ -275,24 +336,38 @@ def export_site_data(
                 }
             )
 
-        redline_items.append(
+        counts = {
+            "added": redline.added,
+            "removed": redline.removed,
+            "modified": redline.modified,
+            "unchanged": redline.unchanged,
+        }
+        redline_index.append(
             {
                 "doc_id": doc_id,
                 "date": local_date,
+                "year": year,
+                "scores": {"llm": scores.get("llm"), "encoder": scores.get("encoder")},
+                "diffs": {"llm": diffs.get("llm")},
+                "counts": counts,
+            }
+        )
+        redlines_by_year[year].append(
+            {
+                "doc_id": doc_id,
+                "date": local_date,
+                "year": year,
                 "prev_doc_id": prev_doc_id,
                 "prev_date": prev_date,
                 "precision": prec,
                 "source_url": source_url,
                 "scores": scores,
                 "diffs": diffs,
+                "window_start": ws_iso,
+                "window_end": we_iso,
                 "yield_change_2y_bps": dy2_bps,
                 "yield_change_10y_bps": dy10_bps,
-                "counts": {
-                    "added": redline.added,
-                    "removed": redline.removed,
-                    "modified": redline.modified,
-                    "unchanged": redline.unchanged,
-                },
+                "counts": counts,
                 "items": rendered_items,
             }
         )
@@ -315,9 +390,15 @@ def export_site_data(
             {
                 "topic": topic,
                 "n_sentences": len(vals),
+                "n_unique": len(topic_unique[topic]),
                 "mean_stance": round(sum(vals) / len(vals), 4),
+                "mean_stance_unique": (
+                    round(sum(topic_unique[topic].values()) / len(topic_unique[topic]), 4)
+                    if topic_unique[topic]
+                    else 0.0
+                ),
             }
-            for topic, vals in topic_counts.items()
+            for topic, vals in topic_vals.items()
         ],
         key=lambda x: -x["mean_stance"],
     )
@@ -352,6 +433,8 @@ def export_site_data(
         "bank": bank.value,
         "doc_type": doc_type.value,
         "statement_count": len(timeline_items),
+        "unique_sentences": len(set(sent_text_by_id.values())),
+        "total_sentences": len(sent_text_by_id),
         "first_date": timeline_items[0]["date"],
         "last_date": timeline_items[-1]["date"],
         "run_ids": {
@@ -370,17 +453,19 @@ def export_site_data(
             "llm": sel.llm_score_run_id,
             "baselines": sel.baseline_score_run_id,
         },
+        "unique_sentences": len(set(sent_text_by_id.values())),
+        "total_sentences": len(sent_text_by_id),
         "statements": timeline_items,
         "annual": annual,
         "topic_summary": topic_summary,
     }
 
-    redlines_payload = {
+    redlines_index_payload = {
         "run_ids": {
             "llm": sel.llm_score_run_id,
             "baselines": sel.baseline_score_run_id,
         },
-        "statements": redline_items,
+        "statements": redline_index,
     }
 
     evidence_payload = {
@@ -412,15 +497,31 @@ def export_site_data(
         ),
     }
 
-    files = ("manifest.json", "timeline.json", "redlines.json", "evidence.json")
+    written: list[str] = [
+        "manifest.json",
+        "timeline.json",
+        "redlines_index.json",
+        "evidence.json",
+    ]
     _write_json(output_dir / "manifest.json", manifest)
     _write_json(output_dir / "timeline.json", timeline_payload, compact=True)
-    _write_json(output_dir / "redlines.json", redlines_payload, compact=True)
+    _write_json(output_dir / "redlines_index.json", redlines_index_payload, compact=True)
     _write_json(output_dir / "evidence.json", evidence_payload)
+
+    # Remove legacy monolithic redlines.json if present so no stale 2.6MB blob lingers.
+    legacy = output_dir / "redlines.json"
+    if legacy.exists():
+        legacy.unlink()
+
+    redlines_dir = output_dir / "redlines"
+    for yr, yr_items in sorted(redlines_by_year.items()):
+        rel = f"redlines/{yr}.json"
+        _write_json(redlines_dir / f"{yr}.json", {"year": yr, "statements": yr_items}, compact=True)
+        written.append(rel)
 
     return ExportReport(
         output_dir=output_dir,
-        files=files,
+        files=tuple(written),
         statements=len(timeline_items),
         runs=sel,
     )

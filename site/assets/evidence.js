@@ -184,24 +184,115 @@ async function init() {
   const evHeadingEl = document.getElementById("event-heading");
   const evChartEl = document.getElementById("event-study-chart");
   const evTableEl = document.getElementById("event-study-table");
+  const calloutEl = document.getElementById("null-callout");
 
-  const EVENT_TITLES = {
-    "DGS2:primary":
-      "Full-sample 2-year yield responses lean positive for every model, but all five cross zero.",
-    "DGS2:minute":
-      "In 2016–2026 alone (post-hoc split), only the language model clears zero (+15.0 bps, p = 0.011; does not survive 30-test correction).",
-    "DGS2:day":
-      "In 1999–2015 (date-only releases), all five 2-year yield intervals cross zero.",
-    "DGS10:primary":
-      "On full-sample 10-year yields, only Loughran–McDonald clears zero (+6.2 bps, p = 0.032); the other four cross zero.",
-    "DGS10:minute":
-      "In 2016–2026 on 10-year yields, all five 95% intervals cross zero; FinBERT is negatively sloped (p = 0.026) and the language model is positive (p = 0.043).",
-    "DGS10:day":
-      "In 1999–2015 on 10-year yields, Loughran–McDonald’s 95% interval excludes zero (+6.4 bps, permutation p = 0.061); all others cross zero.",
+  const SERIES_NAMES = { DGS2: "2-year yields", DGS10: "10-year yields" };
+  const WINDOW_NAMES = {
+    primary: "all years (1999–2026)",
+    minute: "2016–2026 (minute timestamps, post hoc)",
+    day: "1999–2015 (date-only releases)",
   };
 
+  // Compute callout & nominal p < 0.05 list dynamically from evidence.json so nothing can go stale.
+  function renderCallout() {
+    const results = ev.metrics.results;
+    const order = ["llm", "encoder", "hand_list_v1", "finbert", "lm_tone"];
+    const llmFull = results.llm?.DGS2?.primary;
+    const allCross2y = order.every((sc) => {
+      const p = results[sc]?.DGS2?.primary;
+      return !p || (p.ci_low_bps <= 0 && p.ci_high_bps >= 0);
+    });
+
+    let totalTests = 0;
+    const nominalHits = [];
+    for (const sKey of ["DGS2", "DGS10"]) {
+      for (const wKey of ["primary", "minute", "day"]) {
+        for (const sc of order) {
+          const blk = results[sc]?.[sKey];
+          const st = wKey === "primary" ? blk?.primary : blk?.by_precision?.[wKey];
+          if (!st) continue;
+          totalTests += 1;
+          if (st.perm_p_value < 0.05) {
+            nominalHits.push({
+              series: SERIES_NAMES[sKey],
+              window: wKey === "primary" ? "all years" : wKey === "minute" ? "2016–2026" : "1999–2015",
+              scorer: SCORER_NAMES[sc] || sc,
+              beta: st.beta_bps,
+              p: st.perm_p_value,
+            });
+          }
+        }
+      }
+    }
+    nominalHits.sort((a, b) => a.p - b.p);
+    const minP = nominalHits.length > 0 ? nominalHits[0].p : null;
+    const bonf = minP !== null ? Math.min(1, minP * totalTests) : null;
+
+    const leadText = llmFull
+      ? `Across ${llmFull.n} meeting-to-meeting changes, ${
+          allCross2y ? "all five 95% intervals on 2-year yields cross zero" : "results vary across models"
+        } (language model: ${fmtSigned(llmFull.beta_bps, 1, " bps")}, 95% range ${fmtSigned(llmFull.ci_low_bps, 1)} to ${fmtSigned(llmFull.ci_high_bps, 1)}, p = ${llmFull.perm_p_value.toFixed(2)}).`
+      : "No full-sample event study rows available.";
+
+    const children = [
+      el("h2", {
+        class: "null-callout-title",
+        text: allCross2y
+          ? "Short answer: no reliable link across the full 1999–2026 record."
+          : "Primary 2-year Treasury yield event study summary.",
+      }),
+      el("p", { text: leadText }),
+    ];
+
+    if (nominalHits.length > 0) {
+      children.push(
+        el("p", {
+          style: "margin-block-start: 0.55rem",
+          text: `Across ${totalTests} exploratory comparisons (2 maturities × 3 windows × 5 models, split post hoc at 2016 where exact release timestamps begin), ${nominalHits.length} cells have nominal permutation p < 0.05:`,
+        }),
+        el(
+          "ul",
+          {},
+          nominalHits.map((h) =>
+            el("li", {
+              text: `${h.scorer} on ${h.series}, ${h.window}: ${fmtSigned(h.beta, 1, " bps")} (p = ${h.p.toFixed(3)})`,
+            })
+          )
+        ),
+        el("p", {
+          text: `With ${totalTests} tests, 1–2 false positives are expected by chance, and even p = ${minP.toFixed(3)} does not survive multiple-testing correction (~${bonf.toFixed(2)} Bonferroni-adjusted).`,
+        })
+      );
+    }
+    calloutEl.replaceChildren(...children);
+  }
+
+  function buildEventTitle(sKey, wKey, rows) {
+    const sLabel = SERIES_NAMES[sKey] || sKey;
+    const wLabel = WINDOW_NAMES[wKey] || wKey;
+    const clearCi = rows.filter((r) => r.low > 0 || r.high < 0);
+    const nomP = rows.filter((r) => r.p < 0.05);
+
+    if (clearCi.length === 0 && nomP.length === 0) {
+      const allPos = rows.every((r) => r.estimate > 0);
+      return allPos
+        ? `On ${sLabel} (${wLabel}), every model leans positive, but all ${rows.length} intervals cross zero.`
+        : `On ${sLabel} (${wLabel}), all ${rows.length} 95% confidence intervals cross zero.`;
+    }
+    if (clearCi.length > 0) {
+      const desc = clearCi
+        .map((r) => `${r.label} (${fmtSigned(r.estimate, 1, " bps")}, p = ${r.p.toFixed(3)})`)
+        .join(" and ");
+      const rest = rows.length - clearCi.length;
+      return `On ${sLabel} (${wLabel}), ${desc} ${clearCi.length === 1 ? "excludes" : "exclude"} zero; the other ${rest} cross zero.`;
+    }
+    const desc = nomP
+      .map((r) => `${r.label} (${fmtSigned(r.estimate, 1, " bps")}, p = ${r.p.toFixed(3)})`)
+      .join(" and ");
+    return `On ${sLabel} (${wLabel}), all ${rows.length} 95% intervals cross zero; nominal permutation p < 0.05 for ${desc}.`;
+  }
+
   function renderEventStudy() {
-    evHeadingEl.textContent = EVENT_TITLES[`${selectedSeries}:${selectedWindow}`] || "";
     const order = ["llm", "encoder", "hand_list_v1", "finbert", "lm_tone"];
     const plotRows = [];
     const tableRows = [];
@@ -220,6 +311,7 @@ async function init() {
         estimate: stats.beta_bps,
         low: stats.ci_low_bps,
         high: stats.ci_high_bps,
+        p: stats.perm_p_value,
         valueText: `${fmtSigned(stats.beta_bps, 2)} bps (p=${stats.perm_p_value.toFixed(3)})`,
       });
 
@@ -239,6 +331,7 @@ async function init() {
       ]);
     }
 
+    evHeadingEl.textContent = buildEventTitle(selectedSeries, selectedWindow, plotRows);
     const bound = selectedWindow === "primary" ? 15 : 30;
     renderForestPlot(evChartEl, plotRows, { minX: -bound, maxX: bound, zeroLine: true, unit: "bps" });
 
@@ -299,6 +392,7 @@ async function init() {
     windowToggles.append(btn);
   }
 
+  renderCallout();
   renderEventStudy();
 
   // --- 2. Held-out Test Benchmark ---
