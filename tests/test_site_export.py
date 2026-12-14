@@ -218,13 +218,12 @@ def test_export_site_data_writes_sharded_redlines_and_unique_topic_counts(tmp_pa
     assert evidence["event_study"]["run_id"] == "run-events"
 
 
-def test_exported_bundle_never_redistributes_labelled_sentences(tmp_path: Path) -> None:
-    """Licence guard (CC BY-NC 4.0): no Trillion Dollar Words sentence may appear in site JSON."""
+def test_exported_bundle_never_redistributes_synthetic_labelled_sentences(tmp_path: Path) -> None:
+    """Offline licence guard: synthetic labelled sentences never leak into an exported bundle."""
     conn = _seed_db()
     out = tmp_path / "data"
     export_site_data(conn, out, now=lambda: NOW)
 
-    # Verify exported files contain zero synthetic labelled sentences.
     forbidden = [
         "Some participants noted that inflation expectations had drifted noticeably.",
         "Several members judged that a faster pace of tightening might become appropriate.",
@@ -233,51 +232,64 @@ def test_exported_bundle_never_redistributes_labelled_sentences(tmp_path: Path) 
     for sentence in forbidden:
         assert sentence not in all_exported
 
-    # Scan EVERY exported JSON file in site/data/ against BOTH dev and test splits of TDW
-    # whenever the local raw parquet files are present.
+
+def test_live_site_export_never_redistributes_tdw_sentences() -> None:
+    """Licence guard (CC BY-NC 4.0) against the real site export, DuckDB, and raw TDW files."""
     repo_root = Path(__file__).parent.parent
     raw_root = repo_root / "data" / "raw"
     site_data = repo_root / "site" / "data"
     db_path = repo_root / "data" / "processed" / "cbce.duckdb"
-    if raw_root.exists() and (site_data / "manifest.json").exists():
-        from cbce.eval.labelled import LABELLED_FILES, load_labelled
-        from cbce.store import raw
+    if not (raw_root.exists() and db_path.exists() and (site_data / "manifest.json").exists()):
+        pytest.skip("local data/raw, cbce.duckdb, or site/data not present")
 
-        if all(raw.raw_path(raw_root, d).exists() for d in LABELLED_FILES.values()):
-            dev_rows = load_labelled(raw_root, "dev")
-            test_rows = load_labelled(raw_root, "test", frozen_run_id="licence-audit")
-            all_tdw = {s.text for s in (*dev_rows, *test_rows) if len(s.text) >= 30}
+    from cbce.eval.labelled import LABELLED_FILES, load_labelled
+    from cbce.store import raw
 
-            # 1. Non-redline JSON files must contain ZERO TDW sentences at all.
-            for name in ("manifest.json", "evidence.json", "timeline.json", "redlines_index.json"):
-                blob = (site_data / name).read_text()
-                for text in all_tdw:
-                    assert text not in blob, f"labelled sentence leaked into {name}"
+    if not all(raw.raw_path(raw_root, d).exists() for d in LABELLED_FILES.values()):
+        pytest.skip("local Trillion Dollar Words parquet files not present in data/raw")
 
-            # 2. Every text field in every redline shard must come verbatim from public Fed
-            # statement sentences in `documents`, never from TDW.
-            if db_path.exists():
-                ro = duckdb.connect(str(db_path), read_only=True)
-                stmt_texts = {
-                    r[0]
-                    for r in ro.execute(
-                        """
-                        SELECT DISTINCT s.text FROM sentences s
-                        JOIN documents d ON d.doc_id = s.doc_id
-                        WHERE d.bank = 'fed' AND d.doc_type = 'statement'
-                        """
-                    ).fetchall()
-                }
-                shards = sorted((site_data / "redlines").glob("*.json"))
-                assert shards
-                for path in shards:
-                    data = json.loads(path.read_text())
-                    for stmt in data["statements"]:
-                        for item in stmt["items"]:
-                            if item["curr_text"] is not None:
-                                assert item["curr_text"] in stmt_texts
-                            if item["prev_text"] is not None:
-                                assert item["prev_text"] in stmt_texts
+    manifest = json.loads((site_data / "manifest.json").read_text())
+    test_run_id = manifest["run_ids"]["test_eval"]
+    ro = duckdb.connect(str(db_path), read_only=True)
+    test_row = ro.execute(
+        "SELECT metrics_json FROM runs WHERE run_id = ?", [test_run_id]
+    ).fetchone()
+    assert test_row is not None
+    frozen_run_id = json.loads(test_row[0])["config"]["frozen_run_id"]
+    assert frozen_run_id
+
+    dev_rows = load_labelled(raw_root, "dev")
+    test_rows = load_labelled(raw_root, "test", frozen_run_id=frozen_run_id)
+    all_tdw = {s.text for s in (*dev_rows, *test_rows) if len(s.text) >= 30}
+
+    # 1. Non-redline JSON files must contain ZERO TDW sentences at all.
+    for name in ("manifest.json", "evidence.json", "timeline.json", "redlines_index.json"):
+        blob = (site_data / name).read_text()
+        for text in all_tdw:
+            assert text not in blob, f"labelled sentence leaked into {name}"
+
+    # 2. Every text field in every redline shard must come verbatim from public Fed
+    # statement sentences in `documents`, never from TDW.
+    stmt_texts = {
+        r[0]
+        for r in ro.execute(
+            """
+            SELECT DISTINCT s.text FROM sentences s
+            JOIN documents d ON d.doc_id = s.doc_id
+            WHERE d.bank = 'fed' AND d.doc_type = 'statement'
+            """
+        ).fetchall()
+    }
+    shards = sorted((site_data / "redlines").glob("*.json"))
+    assert shards
+    for path in shards:
+        data = json.loads(path.read_text())
+        for stmt in data["statements"]:
+            for item in stmt["items"]:
+                if item["curr_text"] is not None:
+                    assert item["curr_text"] in stmt_texts
+                if item["prev_text"] is not None:
+                    assert item["prev_text"] in stmt_texts
 
 
 def test_select_latest_runs_refuses_incomplete_db() -> None:

@@ -357,7 +357,7 @@ function renderTopicChart(container, topics) {
   container.replaceChildren();
   const W = 760;
   const rowH = 38;
-  const M = { top: 20, right: 135, bottom: 26, left: 165 };
+  const M = { top: 20, right: 165, bottom: 26, left: 165 };
   const H = M.top + M.bottom + topics.length * rowH;
   const plotW = W - M.left - M.right;
   const xScale = (v) => M.left + ((v + 0.65) / 1.3) * plotW;
@@ -407,8 +407,8 @@ function renderTopicChart(container, topics) {
           : "var(--neutral)";
     const labelSuffix =
       t.n_unique !== undefined
-        ? `${fmtSigned(t.mean_stance, 2)} (n=${t.n_sentences}, ${t.n_unique} uniq)`
-        : `${fmtSigned(t.mean_stance, 2)} (n=${t.n_sentences})`;
+        ? `${fmtSigned(t.mean_stance, 2)} (${t.n_sentences} / ${t.n_unique} unique)`
+        : `${fmtSigned(t.mean_stance, 2)} (${t.n_sentences} sentences)`;
 
     svg.append(
       svgEl("text", {
