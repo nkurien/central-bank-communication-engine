@@ -14,6 +14,13 @@ from cbce.eval.dev_report import (
     format_table,
     real_predictions,
 )
+from cbce.eval.labelled import load_labelled
+from cbce.eval.leakage import (
+    DEFAULT_CUTOFF,
+    PROBE_PROMPT_PATH,
+    format_leakage_report,
+    run_leakage_suite,
+)
 from cbce.eval.test_report import (
     FrozenRunError,
     eval_test,
@@ -25,6 +32,7 @@ from cbce.market.event_study import format_event_study_table, run_event_study
 from cbce.market.events import build_events
 from cbce.market.fred import ingest_fred_yields
 from cbce.reparse import reparse
+from cbce.scoring import encoder
 from cbce.scoring.llm import CallCache, LLMScorer, Prompt
 from cbce.scoring.llm_client import OllamaClient
 from cbce.scoring.statements import build_real_scorers, score_corpus, score_run_config
@@ -113,6 +121,27 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--doc-type", default="statement", choices=[d.value for d in DocType])
     ev.add_argument("--no-record", action="store_true", help="print only; do not record a run")
     ev.add_argument("--db", type=Path, default=Path("data/processed/cbce.duckdb"))
+    lk = commands.add_parser(
+        "eval-leakage",
+        help="run pre/post cutoff split, masking ablation, and memorisation probe",
+    )
+    lk.add_argument("--llm", required=True, metavar="MODEL", help="local Ollama model")
+    lk.add_argument("--prompt", type=Path, default=Path("prompts/stance_v2.md"))
+    lk.add_argument("--probe-prompt", type=Path, default=PROBE_PROMPT_PATH)
+    lk.add_argument("--frozen-run", required=True, help="recorded dev run_id to verify against")
+    lk.add_argument("--llm-score-run", required=True, help="recorded statement score run for llm")
+    lk.add_argument(
+        "--baseline-score-run", required=True, help="recorded statement score run for encoder"
+    )
+    lk.add_argument("--cutoff", default=DEFAULT_CUTOFF.isoformat(), help="YYYY-MM-DD model cutoff")
+    lk.add_argument("--mask-samples", type=int, default=100)
+    lk.add_argument("--probe-per-group", type=int, default=25)
+    lk.add_argument(
+        "--no-encoder-control", action="store_true", help="skip encoder masking control"
+    )
+    lk.add_argument("--no-record", action="store_true", help="print only; do not record a run")
+    lk.add_argument("--db", type=Path, default=Path("data/processed/cbce.duckdb"))
+    lk.add_argument("--raw", type=Path, default=Path("data/raw"))
     return parser
 
 
@@ -270,6 +299,42 @@ def main(argv: Sequence[str] | None = None, *, fetch: Fetcher | None = None) -> 
             print(f"refused: {error}")
             return 2
         print(format_event_study_table(metrics))
+        print(f"recorded as {run.run_id}" if run else "NOT RECORDED: not usable for any figure")
+        return 0
+    if args.command == "eval-leakage":
+        from datetime import date
+
+        conn = duckdb.connect(str(args.db))
+        create_schema(conn)
+        logging.basicConfig(level=logging.INFO, format="%(message)s")
+        client = OllamaClient.connect(args.llm)
+        stance_prompt = Prompt.load(args.prompt)
+        probe_prompt = Prompt.load(args.probe_prompt)
+        enc_control = None
+        if not args.no_encoder_control:
+            dev = load_labelled(args.raw, "dev")
+            enc_control = encoder.fit([s.text for s in dev], [s.stance for s in dev])
+        try:
+            metrics, run = run_leakage_suite(
+                conn,
+                Path.cwd(),
+                args.raw,
+                client,
+                stance_prompt,
+                probe_prompt,
+                frozen_run_id=args.frozen_run,
+                llm_score_run_id=args.llm_score_run,
+                baseline_score_run_id=args.baseline_score_run,
+                encoder_scorer=enc_control,
+                cutoff=date.fromisoformat(args.cutoff),
+                n_mask_samples=args.mask_samples,
+                n_probe_per_group=args.probe_per_group,
+                record=not args.no_record,
+            )
+        except (DirtyTreeError, FrozenRunError, ValueError) as error:
+            print(f"refused: {error}")
+            return 2
+        print(format_leakage_report(metrics))
         print(f"recorded as {run.run_id}" if run else "NOT RECORDED: not usable for any figure")
         return 0
     fetcher = fetch or rate_limited(http_fetch, args.interval)

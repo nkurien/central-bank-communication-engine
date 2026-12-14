@@ -39,6 +39,22 @@ def fake_fetch(url: str) -> FetchResult:
             ["run-1", "run-2"],
             id="eval_events_multiple_runs",
         ),
+        pytest.param(
+            [
+                "eval-leakage",
+                "--llm",
+                "qwen3:4b",
+                "--frozen-run",
+                "r0",
+                "--llm-score-run",
+                "r1",
+                "--baseline-score-run",
+                "r2",
+            ],
+            "cutoff",
+            "2025-05-01",
+            id="eval_leakage_defaults",
+        ),
     ],
 )
 def test_parser_options(argv: list[str], attribute: str, expected: object) -> None:

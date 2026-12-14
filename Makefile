@@ -1,4 +1,4 @@
-.PHONY: setup test lint ingest reparse eval-dev eval-test score fetch-yields eval-events
+.PHONY: setup test lint ingest reparse eval-dev eval-test score fetch-yields eval-events eval-leakage
 
 setup:
 	uv sync
@@ -40,3 +40,7 @@ fetch-yields:
 # Example: make eval-events ARGS="--score-run run-..."
 eval-events:
 	uv run python -m cbce.cli eval-events $(ARGS)
+
+# Leakage diagnostics: pre/post cutoff split, masking ablation, memorisation probe.
+eval-leakage:
+	uv run python -m cbce.cli eval-leakage $(ARGS)
