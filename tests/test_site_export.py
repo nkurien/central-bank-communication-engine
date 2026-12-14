@@ -212,6 +212,7 @@ def test_export_site_data_writes_sharded_redlines_and_unique_topic_counts(tmp_pa
     assert yr2024["statements"][1]["window_start"] == "2024-01-30"
     assert yr2024["statements"][1]["window_end"] == "2024-03-20"
     assert yr2024["statements"][1]["items"][0]["llm"]["evidence"] == "Inflation"
+    assert "confidence" not in yr2024["statements"][1]["items"][0]["llm"]
 
     evidence = json.loads((out / "evidence.json").read_text())
     assert evidence["test_eval"]["run_id"] == "run-test"

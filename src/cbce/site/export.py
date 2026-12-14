@@ -275,12 +275,11 @@ def export_site_data(
     enc_by_sent: dict[str, str] = {}
     topic_vals: dict[str, list[float]] = defaultdict(list)
     topic_unique: dict[str, dict[str, float]] = defaultdict(dict)
-    for sid, scorer, topic, stance, conf, evidence in stance_rows:
+    for sid, scorer, topic, stance, _conf, evidence in stance_rows:
         if scorer == "llm":
             llm_by_sent[sid] = {
                 "topic": topic,
                 "stance": stance,
-                "confidence": round(float(conf), 3),
                 "evidence": evidence,
             }
             val = 1.0 if stance == "hawkish" else (-1.0 if stance == "dovish" else 0.0)

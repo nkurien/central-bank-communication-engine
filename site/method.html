@@ -75,9 +75,12 @@
           <h2>Key design choices</h2>
           <ul>
             <li>
-              <strong>Simple document score:</strong> Each statement’s score is
+              <strong>Simple, unweighted document score:</strong> Each statement’s score is
               <code>(hawkish − dovish) / total sentences</code>, computed in code rather than
-              asked of the language model directly.
+              asked of the language model directly. Scores are unweighted because sentence
+              confidence means different things across models (softmax probability, dictionary
+              heuristic, or self-rating) and the local language model’s self-stated rating is
+              uncalibrated and collapses to a few coarse values.
             </li>
             <li>
               <strong>Whole-year test holdout:</strong> When testing sentence accuracy, seven whole

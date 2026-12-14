@@ -1,6 +1,6 @@
 import pytest
 
-from cbce.eval.metrics import evaluate
+from cbce.eval.metrics import calibration, evaluate
 from cbce.store.schema import Stance
 
 H, N, D = Stance.HAWKISH, Stance.NEUTRAL, Stance.DOVISH
@@ -79,3 +79,49 @@ def test_invalid_input_raises(truth: list[Stance], predicted: list[Stance]) -> N
     # Act / Assert
     with pytest.raises(ValueError):
         evaluate(truth, predicted)
+
+
+def test_calibration_perfect_reliability_has_zero_ece() -> None:
+    # 2 predictions at 0.5 (1 right -> 0.5 accuracy) and 2 at 1.0 (both right -> 1.0 accuracy).
+    truth = [H, H, D, N]
+    predicted = [H, D, D, N]
+    confidences = [0.5, 0.5, 1.0, 1.0]
+
+    report = calibration(truth, predicted, confidences, n_bins=10)
+
+    assert report.n == 4
+    assert report.ece == pytest.approx(0.0)
+    assert [(b.low, b.high, b.count, b.accuracy) for b in report.bins] == [
+        (0.5, 0.6, 2, pytest.approx(0.5)),
+        (0.9, 1.0, 2, pytest.approx(1.0)),
+    ]
+
+
+def test_calibration_detects_overconfident_coarse_predictions() -> None:
+    # Every prediction rated 0.95, only half are right -> ECE = 0.45 in one populated bin.
+    truth = [H, H, D, N]
+    predicted = [H, N, D, H]
+    confidences = [0.95, 0.95, 0.95, 0.95]
+
+    report = calibration(truth, predicted, confidences, n_bins=10)
+
+    assert len(report.bins) == 1
+    assert report.bins[0].mean_confidence == pytest.approx(0.95)
+    assert report.bins[0].accuracy == pytest.approx(0.5)
+    assert report.ece == pytest.approx(0.45)
+
+
+@pytest.mark.parametrize(
+    ("truth", "predicted", "confidences"),
+    [
+        pytest.param([H], [H], [1.2], id="above_one"),
+        pytest.param([H], [H], [-0.1], id="below_zero"),
+        pytest.param([H, D], [H], [0.5], id="length_mismatch"),
+        pytest.param([], [], [], id="empty"),
+    ],
+)
+def test_calibration_rejects_invalid_inputs(
+    truth: list[Stance], predicted: list[Stance], confidences: list[float]
+) -> None:
+    with pytest.raises(ValueError):
+        calibration(truth, predicted, confidences)

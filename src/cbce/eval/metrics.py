@@ -1,4 +1,4 @@
-"""Sentence-level metrics: macro F1, per-class precision, recall and F1, confusion matrix."""
+"""Sentence-level metrics: macro F1, per-class metrics, confusion matrix and calibration."""
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -61,3 +61,62 @@ def evaluate(truth: Sequence[Stance], predicted: Sequence[Stance]) -> Report:
 
     macro_f1 = sum(m.f1 for m in per_class.values()) / len(LABELS)
     return Report(len(truth), macro_f1, per_class, dict(confusion))
+
+
+@dataclass(frozen=True)
+class CalibrationBin:
+    low: float
+    high: float
+    count: int
+    mean_confidence: float
+    accuracy: float
+
+
+@dataclass(frozen=True)
+class CalibrationReport:
+    n: int
+    ece: float  # Expected Calibration Error: weighted mean |accuracy - mean_confidence|
+    bins: tuple[CalibrationBin, ...]
+
+
+def calibration(
+    truth: Sequence[Stance],
+    predicted: Sequence[Stance],
+    confidences: Sequence[float],
+    *,
+    n_bins: int = 10,
+) -> CalibrationReport:
+    """Reliability bins and Expected Calibration Error across equal-width bins on [0, 1].
+
+    Useful for comparing probabilistic scorers (e.g. softmax probabilities from FinBERT or the
+    fine-tuned encoder) against coarse self-rated confidence values from an LLM.
+    """
+    if not (len(truth) == len(predicted) == len(confidences)):
+        raise ValueError("truth, predicted and confidences must have the same length")
+    if not truth:
+        raise ValueError("nothing to evaluate")
+    if n_bins < 1:
+        raise ValueError("n_bins must be >= 1")
+
+    buckets: list[list[tuple[float, bool]]] = [[] for _ in range(n_bins)]
+    for t, p, c in zip(truth, predicted, confidences, strict=True):
+        if not 0.0 <= c <= 1.0:
+            raise ValueError(f"confidence {c!r} outside [0, 1]")
+        idx = min(int(c * n_bins), n_bins - 1)  # 1.0 lands in the top bin
+        buckets[idx].append((float(c), t is p))
+
+    bins: list[CalibrationBin] = []
+    ece = 0.0
+    n = len(truth)
+    for i, items in enumerate(buckets):
+        if not items:
+            continue
+        low = i / n_bins
+        high = (i + 1) / n_bins
+        count = len(items)
+        mean_conf = sum(c for c, _ in items) / count
+        acc = sum(1 for _, ok in items if ok) / count
+        ece += (count / n) * abs(acc - mean_conf)
+        bins.append(CalibrationBin(low, high, count, mean_conf, acc))
+
+    return CalibrationReport(n=n, ece=ece, bins=tuple(bins))

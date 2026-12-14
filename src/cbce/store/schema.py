@@ -121,7 +121,7 @@ class DocScore(Record):
     doc_id: str
     scorer: str
     topic: Topic | None = None  # None means the overall score
-    score: float  # share hawkish minus share dovish, confidence-weighted
+    score: float  # unweighted (n_hawkish - n_dovish) / n_sentences; confidence is unused downstream
     diff_vs_previous: float | None = None  # None for the first release of a type
     run_id: str
 
