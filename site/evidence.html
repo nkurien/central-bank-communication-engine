@@ -74,12 +74,15 @@
           Short answer: no reliable link across the full 1999–2026 record.
         </h2>
         <p>
-          Across 227 meeting-to-meeting changes, every method leans in the expected direction on
-          2-year yields, but none can be separated from normal daily noise (language model: +2.5
-          basis points per full tone shift, 95% range −3.2 to +8.1, p = 0.22). In the more recent
-          2016–2026 period alone, the language model does show a larger positive move (+15.0 bps,
-          p = 0.011), which is worth watching but remains a subgroup result rather than a headline
-          finding.
+          Across 227 meeting-to-meeting changes, every method leans positive on 2-year yields,
+          but all five 95% intervals cross zero (language model: +2.5 bps per full tone shift,
+          95% range −3.2 to +8.1, p = 0.22). Across all 30 exploratory combinations below
+          (2 maturities × 3 time windows × 5 models, split post hoc at 2016 where exact release
+          timestamps begin), four cells have nominal permutation p &lt; 0.05: full-sample 10-year
+          Loughran–McDonald (+6.2 bps, p = 0.032), 2016+ 2-year language model (+15.0 bps,
+          p = 0.011), 2016+ 10-year language model (+9.3 bps, p = 0.043), and 2016+ 10-year
+          FinBERT (−9.3 bps, p = 0.026). With 30 tests, 1–2 false positives are expected by chance,
+          and even p = 0.011 does not survive multiple-testing correction (~0.33 Bonferroni-adjusted).
         </p>
       </aside>
 
@@ -87,12 +90,13 @@
         <div class="figure-header">
           <div>
             <h2 id="event-heading" class="figure-title">
-              Full-sample yield responses point upward for every model, but all cross zero.
+              Full-sample 2-year yield responses lean positive for every model, but all cross zero.
             </h2>
             <p class="figure-subtitle">
               Estimated yield change (in basis points) for a full 1-point shift in statement tone.
-              Horizontal lines show 95% confidence ranges; crossing the vertical zero line means
-              the effect cannot be separated from chance.
+              Horizontal lines show 95% confidence ranges; crossing zero means the move cannot be
+              separated from noise. The 2016 split is exploratory (where minute-level release
+              timestamps begin) and part of 30 comparisons.
             </p>
           </div>
         </div>
@@ -140,12 +144,12 @@
         <div class="figure-header">
           <div>
             <h2 id="leakage-heading" class="figure-title">
-              Did the language model just memorise past Fed meetings? Three checks say no.
+              Three small-sample checks find no sign of memorisation, though they cannot rule it out.
             </h2>
             <p class="figure-subtitle">
-              Because modern language models were trained on public web text up to early 2025,
-              good historical scores could come from memory instead of reading. We tested that
-              three different ways.
+              Qwen3 was released in April 2025, after both the 1999–2024 statements and the 2023
+              labelled benchmark became public. These three diagnostics look for signs of recall
+              rather than reading, but their small samples cannot prove zero exposure.
             </p>
           </div>
         </div>

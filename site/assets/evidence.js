@@ -181,10 +181,27 @@ async function init() {
 
   const seriesToggles = document.getElementById("series-toggles");
   const windowToggles = document.getElementById("window-toggles");
+  const evHeadingEl = document.getElementById("event-heading");
   const evChartEl = document.getElementById("event-study-chart");
   const evTableEl = document.getElementById("event-study-table");
 
+  const EVENT_TITLES = {
+    "DGS2:primary":
+      "Full-sample 2-year yield responses lean positive for every model, but all five cross zero.",
+    "DGS2:minute":
+      "In 2016–2026 alone (post-hoc split), only the language model clears zero (+15.0 bps, p = 0.011; does not survive 30-test correction).",
+    "DGS2:day":
+      "In 1999–2015 (date-only releases), all five 2-year yield intervals cross zero.",
+    "DGS10:primary":
+      "On full-sample 10-year yields, only Loughran–McDonald clears zero (+6.2 bps, p = 0.032); the other four cross zero.",
+    "DGS10:minute":
+      "In 2016–2026 on 10-year yields, all five 95% intervals cross zero; FinBERT is negatively sloped (p = 0.026) and the language model is positive (p = 0.043).",
+    "DGS10:day":
+      "In 1999–2015 on 10-year yields, Loughran–McDonald’s 95% interval excludes zero (+6.4 bps, permutation p = 0.061); all others cross zero.",
+  };
+
   function renderEventStudy() {
+    evHeadingEl.textContent = EVENT_TITLES[`${selectedSeries}:${selectedWindow}`] || "";
     const order = ["llm", "encoder", "hand_list_v1", "finbert", "lm_tone"];
     const plotRows = [];
     const tableRows = [];
@@ -384,10 +401,13 @@ async function init() {
         }),
         el("ul", {}, [
           el("li", {
-            text: "Verbatim 4-word matches: 0% on older statements, 0% on the labelled dataset, and 0% on brand-new statements.",
+            text: `Exact first-4-word match rate: 0% across all three groups (older statements, 2023 labelled data, and unseen 2025–2026 statements).`,
           }),
           el("li", {
-            text: `Word overlap on older statements (${(mp.groups.pre_cutoff_statements.mean_token_f1 * 100).toFixed(0)}%) was lower than on unseen 2025–2026 statements (${(mp.groups.post_cutoff_statements.mean_token_f1 * 100).toFixed(0)}%), reflecting standard Fed phrasing rather than recall.`,
+            text: `Any-position 4-gram match rate: ${(mp.groups.pre_cutoff_statements.exact_4gram_rate * 100).toFixed(0)}% on older statements, ${(mp.groups.tdw_dev.exact_4gram_rate * 100).toFixed(0)}% on labelled data, and ${(mp.groups.post_cutoff_statements.exact_4gram_rate * 100).toFixed(0)}% on unseen 2025–2026 statements.`,
+          }),
+          el("li", {
+            text: `Token overlap on older statements (${(mp.groups.pre_cutoff_statements.mean_token_f1 * 100).toFixed(0)}%) was lower than on unseen 2025–2026 statements (${(mp.groups.post_cutoff_statements.mean_token_f1 * 100).toFixed(0)}%), consistent with formulaic Fed phrasing rather than excess recall.`,
           }),
         ]),
       ])

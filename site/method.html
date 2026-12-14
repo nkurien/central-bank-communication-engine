@@ -126,10 +126,17 @@
               wide uncertainty around any yield estimate, especially in shorter sub-periods.
             </li>
             <li>
-              <strong>Hawkish tilt in the local model:</strong> On held-out sentences,
-              <code>qwen3:4b</code> calls hawkish slightly too often (49% precision, 61% recall).
-              A constant bias cancels out in meeting-to-meeting changes, but individual levels
-              should be read with care.
+              <strong>Possible training-data exposure:</strong> <code>qwen3:4b</code> was released
+              in April 2025, after both the 1999–2024 Fed statements and the 2023
+              <em>Trillion Dollar Words</em> benchmark became public. Its held-out sentence score
+              should be treated as an upper bound; the post-May 2025 cutoff split is our main
+              defence, though it covers only 13 meetings so far.
+            </li>
+            <li>
+              <strong>Hawkish over-calling in the local model:</strong> On held-out sentences,
+              <code>qwen3:4b</code> calls hawkish too often (49% precision, 61% recall). We have
+              not tested whether that bias stays constant across regimes, so it can affect both
+              statement levels and meeting-to-meeting changes.
             </li>
           </ul>
         </article>
