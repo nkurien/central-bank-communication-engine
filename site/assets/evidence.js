@@ -1,0 +1,402 @@
+import { bootstrapChrome, el, fmtSigned, loadJson, runBadge, svgEl } from "./common.js";
+
+bootstrapChrome();
+
+const SCORER_NAMES = {
+  llm: "LLM (qwen3:4b, stance_v2)",
+  encoder: "DistilRoBERTa encoder",
+  hand_list_v1: "Hand word list",
+  finbert: "FinBERT (inference)",
+  lm_tone: "Loughran-McDonald",
+  majority: "Majority class",
+};
+
+function renderForestPlot(container, rows, { minX, maxX, zeroLine = true, unit = "bps" }) {
+  container.replaceChildren();
+  const W = 780;
+  const rowH = 38;
+  const M = { top: 24, right: 155, bottom: 32, left: 195 };
+  const H = M.top + M.bottom + rows.length * rowH;
+  const plotW = W - M.left - M.right;
+  const xScale = (v) => M.left + ((v - minX) / (maxX - minX)) * plotW;
+
+  const svg = svgEl("svg", {
+    class: "chart-svg",
+    viewBox: `0 0 ${W} ${H}`,
+    role: "img",
+    "aria-label": "Forest plot with 95% confidence intervals",
+  });
+
+  const step = (maxX - minX) <= 1 ? 0.2 : 10;
+  const firstTick = Math.ceil(minX / step) * step;
+  for (let t = firstTick; t <= maxX + 1e-9; t += step) {
+    const val = Math.round(t * 100) / 100;
+    const x = xScale(val);
+    const isZero = zeroLine && Math.abs(val) < 1e-6;
+    svg.append(
+      svgEl("line", {
+        x1: x,
+        x2: x,
+        y1: M.top,
+        y2: H - M.bottom,
+        stroke: isZero ? "var(--rule-strong)" : "var(--rule)",
+        "stroke-width": isZero ? "1.4" : "1",
+        "stroke-dasharray": isZero ? "none" : "2,3",
+      }),
+      svgEl("text", {
+        x,
+        y: H - 10,
+        "text-anchor": "middle",
+        fill: "var(--muted)",
+        "font-family": "var(--font-mono)",
+        "font-size": "10.5",
+        text: unit === "bps" ? (val > 0 ? `+${val}` : String(val)) : val.toFixed(1),
+      })
+    );
+  }
+
+  rows.forEach((r, i) => {
+    const y = M.top + i * rowH + rowH / 2;
+    const xLo = xScale(Math.max(minX, r.low));
+    const xHi = xScale(Math.min(maxX, r.high));
+    const xEst = xScale(r.estimate);
+    const excludesZero = zeroLine && (r.low > 0 || r.high < 0);
+    const color = r.color || (excludesZero ? "var(--hawk)" : "var(--dove)");
+
+    svg.append(
+      svgEl("text", {
+        x: M.left - 12,
+        y: y + 4,
+        "text-anchor": "end",
+        fill: "var(--ink)",
+        "font-size": "12.5",
+        text: r.label,
+      }),
+      svgEl("line", {
+        x1: xLo,
+        x2: xHi,
+        y1: y,
+        y2: y,
+        stroke: color,
+        "stroke-width": "2.2",
+      }),
+      svgEl("line", {
+        x1: xLo,
+        x2: xLo,
+        y1: y - 5,
+        y2: y + 5,
+        stroke: color,
+        "stroke-width": "1.6",
+      }),
+      svgEl("line", {
+        x1: xHi,
+        x2: xHi,
+        y1: y - 5,
+        y2: y + 5,
+        stroke: color,
+        "stroke-width": "1.6",
+      }),
+      svgEl("circle", {
+        cx: xEst,
+        cy: y,
+        r: "4.5",
+        fill: color,
+      }),
+      svgEl("text", {
+        x: M.left + plotW + 12,
+        y: y + 4,
+        fill: "var(--muted)",
+        "font-family": "var(--font-mono)",
+        "font-size": "11",
+        text: r.valueText,
+      })
+    );
+  });
+
+  container.append(svg);
+}
+
+function buildResponsiveTable(captionId, captionText, headers, rows) {
+  const table = el("table", { class: "data-table" });
+  headers.forEach((h, idx) => {
+    table.style.setProperty(`--label-${idx + 1}`, JSON.stringify(h.label));
+  });
+
+  table.append(
+    el("caption", { id: captionId, text: captionText }),
+    el(
+      "thead",
+      {},
+      el(
+        "tr",
+        {},
+        headers.map((h) => el("th", { scope: "col", class: h.num ? "num" : "", text: h.label }))
+      )
+    ),
+    el(
+      "tbody",
+      {},
+      rows.map((cells) =>
+        el(
+          "tr",
+          {},
+          cells.map((cell, idx) =>
+            idx === 0
+              ? el("th", { scope: "row", text: cell })
+              : el("td", { class: headers[idx].num ? "num mono" : "", text: cell })
+          )
+        )
+      )
+    )
+  );
+
+  return el(
+    "div",
+    {
+      class: "table-wrapper",
+      tabindex: "0",
+      role: "region",
+      "aria-labelledby": captionId,
+    },
+    table
+  );
+}
+
+async function init() {
+  const data = await loadJson("data/evidence.json");
+  const ev = data.event_study;
+  const test = data.test_eval;
+  const leak = data.leakage;
+
+  // --- 1. Event Study Forest Plot & Table ---
+  const evMeta = document.getElementById("event-study-meta");
+  const nEvents = ev.metrics.results.llm?.DGS2?.primary?.n ?? 227;
+  evMeta.replaceChildren(
+    el("span", { text: `n = ${nEvents} meeting diffs (1999–2026)` }),
+    runBadge(ev.run_id)
+  );
+
+  let selectedSeries = "DGS2";
+  let selectedWindow = "primary";
+
+  const seriesToggles = document.getElementById("series-toggles");
+  const windowToggles = document.getElementById("window-toggles");
+  const evChartEl = document.getElementById("event-study-chart");
+  const evTableEl = document.getElementById("event-study-table");
+
+  function renderEventStudy() {
+    const order = ["llm", "encoder", "hand_list_v1", "finbert", "lm_tone"];
+    const plotRows = [];
+    const tableRows = [];
+
+    for (const sc of order) {
+      const block = ev.metrics.results[sc]?.[selectedSeries];
+      if (!block) continue;
+      const stats =
+        selectedWindow === "primary"
+          ? block.primary
+          : block.by_precision?.[selectedWindow];
+      if (!stats) continue;
+
+      plotRows.push({
+        label: SCORER_NAMES[sc] || sc,
+        estimate: stats.beta_bps,
+        low: stats.ci_low_bps,
+        high: stats.ci_high_bps,
+        valueText: `${fmtSigned(stats.beta_bps, 2)} bps (p=${stats.perm_p_value.toFixed(3)})`,
+      });
+
+      const pre = block.pre_release_placebo;
+      const ne = block.non_event_placebo;
+      tableRows.push([
+        SCORER_NAMES[sc] || sc,
+        String(stats.n),
+        fmtSigned(stats.beta_bps, 2),
+        `[${fmtSigned(stats.ci_low_bps, 2)}, ${fmtSigned(stats.ci_high_bps, 2)}]`,
+        stats.perm_p_value.toFixed(3),
+        stats.r_squared.toFixed(3),
+        selectedWindow === "primary" && pre
+          ? `${fmtSigned(pre.beta_bps, 2)} (p=${pre.perm_p_value.toFixed(2)})`
+          : "—",
+        selectedWindow === "primary" && ne ? ne.p_value.toFixed(3) : "—",
+      ]);
+    }
+
+    const bound = selectedWindow === "primary" ? 15 : 30;
+    renderForestPlot(evChartEl, plotRows, { minX: -bound, maxX: bound, zeroLine: true, unit: "bps" });
+
+    evTableEl.replaceChildren(
+      buildResponsiveTable(
+        "event-study-caption",
+        `${selectedSeries} daily yield change (bps per +1.0 Δstance, HC3 SE)`,
+        [
+          { label: "Scorer" },
+          { label: "n", num: true },
+          { label: "β (bps)", num: true },
+          { label: "95% HC3 CI", num: true },
+          { label: "Perm p", num: true },
+          { label: "R²", num: true },
+          { label: "Pre-day placebo", num: true },
+          { label: "Non-FOMC p", num: true },
+        ],
+        tableRows
+      )
+    );
+  }
+
+  for (const s of [
+    { key: "DGS2", label: "2Y Treasury (DGS2)" },
+    { key: "DGS10", label: "10Y Treasury (DGS10)" },
+  ]) {
+    const btn = el("button", {
+      type: "button",
+      class: "chip",
+      "aria-pressed": String(selectedSeries === s.key),
+      text: s.label,
+      onClick: () => {
+        selectedSeries = s.key;
+        for (const c of seriesToggles.children) c.setAttribute("aria-pressed", String(c === btn));
+        renderEventStudy();
+      },
+    });
+    seriesToggles.append(btn);
+  }
+
+  for (const w of [
+    { key: "primary", label: "Full sample (1999–2026)" },
+    { key: "minute", label: "Exploratory: 2016–2026 (n=89)" },
+    { key: "day", label: "Exploratory: 1999–2015 (n=138)" },
+  ]) {
+    const btn = el("button", {
+      type: "button",
+      class: "chip",
+      "aria-pressed": String(selectedWindow === w.key),
+      text: w.label,
+      onClick: () => {
+        selectedWindow = w.key;
+        for (const c of windowToggles.children) c.setAttribute("aria-pressed", String(c === btn));
+        renderEventStudy();
+      },
+    });
+    windowToggles.append(btn);
+  }
+
+  renderEventStudy();
+
+  // --- 2. Held-out Test Benchmark ---
+  const benchMeta = document.getElementById("benchmark-meta");
+  benchMeta.replaceChildren(
+    el("span", {
+      text: `test n = ${test.metrics.n_sentences}, ${test.metrics.n_year_clusters} year-clusters`,
+    }),
+    runBadge(test.run_id)
+  );
+
+  const ranked = Object.entries(test.metrics.scorers).sort((a, b) => b[1].macro_f1 - a[1].macro_f1);
+  renderForestPlot(
+    document.getElementById("benchmark-chart"),
+    ranked.map(([k, v]) => ({
+      label: SCORER_NAMES[k] || k,
+      estimate: v.macro_f1,
+      low: v.ci_low,
+      high: v.ci_high,
+      color: k === "llm" ? "var(--hawk)" : k === "encoder" ? "var(--dove)" : "var(--neutral)",
+      valueText: `${v.macro_f1.toFixed(3)} [${v.ci_low.toFixed(3)}, ${v.ci_high.toFixed(3)}]`,
+    })),
+    { minX: 0.15, maxX: 0.75, zeroLine: false, unit: "f1" }
+  );
+
+  document.getElementById("benchmark-table").replaceChildren(
+    buildResponsiveTable(
+      "benchmark-caption",
+      "Held-out test split (years 1998, 2002, 2006, 2010, 2014, 2018, 2022)",
+      [
+        { label: "Scorer" },
+        { label: "Macro-F1", num: true },
+        { label: "95% CI", num: true },
+        { label: "Hawkish F1", num: true },
+        { label: "Neutral F1", num: true },
+        { label: "Dovish F1", num: true },
+      ],
+      ranked.map(([k, v]) => [
+        SCORER_NAMES[k] || k,
+        v.macro_f1.toFixed(3),
+        `[${v.ci_low.toFixed(3)}, ${v.ci_high.toFixed(3)}]`,
+        v.per_class.hawkish.f1.toFixed(3),
+        v.per_class.neutral.f1.toFixed(3),
+        v.per_class.dovish.f1.toFixed(3),
+      ])
+    )
+  );
+
+  // --- 3. Leakage Diagnostics ---
+  if (leak) {
+    const lkMeta = document.getElementById("leakage-meta");
+    lkMeta.replaceChildren(
+      el("span", { text: `cutoff ${leak.metrics.pre_post_cutoff.cutoff}` }),
+      runBadge(leak.run_id)
+    );
+
+    const cp = leak.metrics.pre_post_cutoff;
+    const ma = leak.metrics.masking_ablation;
+    const mp = leak.metrics.memorisation_probe;
+
+    document.getElementById("leakage-grid").replaceChildren(
+      el("div", { class: "info-card" }, [
+        el("h3", { text: "1. Pre vs. post model cutoff" }),
+        el("p", {
+          class: "figure-subtitle",
+          text: `Qwen3 released Apr 2025; statements from ${cp.cutoff} onward are strictly unseen.`,
+        }),
+        el("ul", {}, [
+          el("li", {
+            text: `LLM vs 2019 encoder agreement (pre, n=${cp.llm_vs_encoder_agreement.pre_cutoff.n}): ${(cp.llm_vs_encoder_agreement.pre_cutoff.agreement * 100).toFixed(1)}% (κ=${cp.llm_vs_encoder_agreement.pre_cutoff.cohen_kappa.toFixed(3)})`,
+          }),
+          el("li", {
+            text: `LLM vs 2019 encoder agreement (post, n=${cp.llm_vs_encoder_agreement.post_cutoff.n}): ${(cp.llm_vs_encoder_agreement.post_cutoff.agreement * 100).toFixed(1)}% (κ=${cp.llm_vs_encoder_agreement.post_cutoff.cohen_kappa.toFixed(3)})`,
+          }),
+          el("li", {
+            text: `Post-cutoff DGS2 slope (n=${cp.event_study.post_cutoff.llm.DGS2.n}): ${fmtSigned(cp.event_study.post_cutoff.llm.DGS2.beta_bps, 1, " bps")} (p=${cp.event_study.post_cutoff.llm.DGS2.perm_p_value.toFixed(3)}) — underpowered, but no collapse.`,
+          }),
+        ]),
+      ]),
+      el("div", { class: "info-card" }, [
+        el("h3", { text: "2. Date & rate masking ablation" }),
+        el("p", {
+          class: "figure-subtitle",
+          text: `Stripped dates, years, crisis names, and numeric rates from n=${ma.n_sampled} statements.`,
+        }),
+        el("ul", {}, [
+          el("li", {
+            text: `LLM (qwen3:4b): ${(ma.llm.agreement * 100).toFixed(1)}% unchanged (κ=${ma.llm.cohen_kappa.toFixed(3)}, flip ${(ma.llm.flip_rate * 100).toFixed(1)}%).`,
+          }),
+          el("li", {
+            text: `2019 Encoder control: ${(ma.encoder_control.agreement * 100).toFixed(1)}% unchanged (κ=${ma.encoder_control.cohen_kappa.toFixed(3)}, flip ${(ma.encoder_control.flip_rate * 100).toFixed(1)}%).`,
+          }),
+        ]),
+      ]),
+      el("div", { class: "info-card" }, [
+        el("h3", { text: "3. Next-8-word memorisation probe" }),
+        el("p", {
+          class: "figure-subtitle",
+          text: "0% verbatim first-4-word completions across all three groups (n=25 each).",
+        }),
+        el("ul", {}, [
+          el("li", {
+            text: `Pre-cutoff statements: token F1 ${mp.groups.pre_cutoff_statements.mean_token_f1.toFixed(3)} (4-gram ${(mp.groups.pre_cutoff_statements.exact_4gram_rate * 100).toFixed(0)}%).`,
+          }),
+          el("li", {
+            text: `TDW DEV (public 2023): token F1 ${mp.groups.tdw_dev.mean_token_f1.toFixed(3)} (4-gram ${(mp.groups.tdw_dev.exact_4gram_rate * 100).toFixed(0)}%).`,
+          }),
+          el("li", {
+            text: `Novel post-cutoff control: token F1 ${mp.groups.post_cutoff_statements.mean_token_f1.toFixed(3)} (4-gram ${(mp.groups.post_cutoff_statements.exact_4gram_rate * 100).toFixed(0)}%).`,
+          }),
+        ]),
+      ])
+    );
+  }
+}
+
+init().catch((err) => {
+  document.getElementById("event-study-chart").textContent = `Could not load evidence: ${err.message}`;
+});

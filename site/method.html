@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var s = localStorage.getItem("color-scheme");
+        if (s === "light" || s === "dark") {
+          document.querySelector('meta[name="color-scheme"]').content = s;
+        }
+      } catch (e) {}
+    </script>
+    <title>Method &amp; Run Ledger — CBCE</title>
+    <meta
+      name="description"
+      content="Methodology, hard reproducibility rules, known limits, licences, and full run ledger for the Central Bank Communication Engine."
+    />
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="site-brand" href="index.html">
+          <span class="site-brand-mark">CBCE</span>
+          <span class="site-brand-sub">Federal Reserve · 1999–2026</span>
+        </a>
+        <div class="header-controls">
+          <nav class="site-nav" aria-label="Primary">
+            <button
+              class="menu-button"
+              type="button"
+              popovertarget="site-menu"
+              popovertargetaction="toggle"
+              aria-controls="site-menu"
+            >
+              <span>Menu</span>
+            </button>
+            <ul id="site-menu" class="site-menu" popover="auto">
+              <li><a href="index.html">Timeline</a></li>
+              <li><a href="redline.html">Release Redline</a></li>
+              <li><a href="evidence.html">Evidence</a></li>
+              <li><a href="method.html" aria-current="page">Method</a></li>
+            </ul>
+          </nav>
+          <button class="theme-toggle" type="button">
+            <span class="when-light">
+              <span aria-hidden="true">◐</span>
+              <span>Dark</span>
+              <span class="sr-only">Switch to dark theme</span>
+            </span>
+            <span class="when-dark">
+              <span aria-hidden="true">◑</span>
+              <span>Light</span>
+              <span class="sr-only">Switch to light theme</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <p class="page-kicker">Architecture, Discipline &amp; Provenance</p>
+      <h1>How every number on this site is produced — and where it falls short.</h1>
+      <p class="lead">
+        Every chart traces back to a clean git commit, a pinned model digest, a frozen prompt hash,
+        and an immutable content-addressed archive.
+      </p>
+
+      <ol class="pipeline-strip" aria-label="Pipeline stages">
+        <li>1. Discover</li>
+        <li>2. Fetch (immutable raw)</li>
+        <li>3. Parse &amp; Segment</li>
+        <li>4. Score (cached)</li>
+        <li>5. Aggregate &amp; Diff</li>
+        <li>6. Evaluate &amp; Leakage</li>
+        <li>7. Static Export</li>
+      </ol>
+
+      <section class="two-col" aria-label="Rules and known limits">
+        <article class="info-card">
+          <h2>Methodological safeguards</h2>
+          <ul>
+            <li>
+              <strong>Whole-year splits:</strong> Labelled sentences are split by calendar year
+              (<code>years-mod4-eq2-v1</code>) instead of random sentences so no meeting leaks
+              across dev and test.
+            </li>
+            <li>
+              <strong>Year-clustered uncertainty:</strong> Bootstrap confidence intervals resample
+              whole years, and paired differences reuse identical resamples.
+            </li>
+            <li>
+              <strong>Point-in-time timestamps:</strong> Every release uses its published release
+              timestamp (never fetch time). Pre-2016 “immediate release” pages are flagged at day
+              precision; weekend releases (e.g. Sunday 2020-03-15) map to the next trading close.
+            </li>
+            <li>
+              <strong>Deterministic aggregation:</strong> Document scores are always unweighted
+              <code>(n_hawkish − n_dovish) / n_sentences</code> computed by code from sentence
+              scores, never asked of the LLM directly.
+            </li>
+            <li>
+              <strong>Clean-tree recording:</strong> Recording a run refuses if the git working tree
+              is dirty or HEAD moved mid-run.
+            </li>
+          </ul>
+        </article>
+
+        <article class="info-card">
+          <h2>Known limits (read before citing)</h2>
+          <ul>
+            <li>
+              <strong>Daily yields only:</strong> FRED H.15 daily closes blur the 14:00 ET
+              statement, the 14:30 ET press conference, and same-day macro releases.
+            </li>
+            <li>
+              <strong>No fed funds futures:</strong> Without market-implied rate expectations, the
+              regression cannot separate the wording surprise from what markets had already priced.
+            </li>
+            <li>
+              <strong>Domain mismatch on labelled data:</strong> <em>Trillion Dollar Words</em>
+              covers minutes, press conferences, and speeches — zero post-meeting statements — and
+              was drawn after a keyword filter.
+            </li>
+            <li>
+              <strong>Small sample:</strong> ~8 FOMC meetings per year yields wide confidence
+              intervals, especially in sub-periods.
+            </li>
+            <li>
+              <strong>Local 4B extractor:</strong> <code>qwen3:4b</code> over-calls hawkish on
+              isolated sentences (test precision 0.49, recall 0.61); level bias cancels in diffs,
+              but sentence accuracy is bounded.
+            </li>
+          </ul>
+        </article>
+      </section>
+
+      <section class="figure-panel" aria-labelledby="ledger-heading">
+        <div class="figure-header">
+          <div>
+            <h2 id="ledger-heading" class="figure-title">Run ledger</h2>
+            <p class="figure-subtitle">
+              Every figure on Timeline, Release Redline, and Evidence links directly to its row
+              below.
+            </p>
+          </div>
+        </div>
+        <div id="run-ledger">Loading run ledger…</div>
+      </section>
+
+      <section class="prose" aria-labelledby="licences-heading">
+        <h2 id="licences-heading">Data sources &amp; licences</h2>
+        <p>
+          <strong>Federal Reserve statements</strong> are public releases fetched from
+          <code>federalreserve.gov</code> (1999–2026). <strong>Treasury yields</strong>
+          (<code>DGS2</code>, <code>DGS10</code>) are public H.15 series from FRED (Federal Reserve
+          Bank of St. Louis).
+        </p>
+        <p>
+          <strong>Labelled evaluation data:</strong> Shah, Paturi &amp; Chava (ACL 2023),
+          <em>Trillion Dollar Words</em>, CC BY-NC 4.0. Used strictly for non-commercial research
+          evaluation; zero sentences from the dataset are redistributed in this repo or site.
+          <strong>Loughran–McDonald</strong> master dictionary (academic use, not redistributed).
+          <strong>FinBERT</strong> (<code>ProsusAI/finbert</code>, CC BY-NC-SA 4.0, inference only).
+          <strong>DistilRoBERTa</strong> (<code>distilbert/distilroberta-base</code>, Apache-2.0).
+          <strong>Qwen3-4B</strong> (Apache-2.0, local Ollama weights).
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>CBCE · Non-commercial research · Never monetised</span>
+        <span>Static HTML, CSS &amp; ES modules · Zero external analytics.</span>
+      </div>
+    </footer>
+
+    <script type="module" src="assets/method.js"></script>
+  </body>
+</html>

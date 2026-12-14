@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var s = localStorage.getItem("color-scheme");
+        if (s === "light" || s === "dark") {
+          document.querySelector('meta[name="color-scheme"]').content = s;
+        }
+      } catch (e) {}
+    </script>
+    <title>Release Redline — CBCE</title>
+    <meta
+      name="description"
+      content="Sentence-by-sentence redline diffs between consecutive Federal Reserve FOMC statements, with extracted stance, topic, and evidence quotes."
+    />
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="site-brand" href="index.html">
+          <span class="site-brand-mark">CBCE</span>
+          <span class="site-brand-sub">Federal Reserve · 1999–2026</span>
+        </a>
+        <div class="header-controls">
+          <nav class="site-nav" aria-label="Primary">
+            <button
+              class="menu-button"
+              type="button"
+              popovertarget="site-menu"
+              popovertargetaction="toggle"
+              aria-controls="site-menu"
+            >
+              <span>Menu</span>
+            </button>
+            <ul id="site-menu" class="site-menu" popover="auto">
+              <li><a href="index.html">Timeline</a></li>
+              <li><a href="redline.html" aria-current="page">Release Redline</a></li>
+              <li><a href="evidence.html">Evidence</a></li>
+              <li><a href="method.html">Method</a></li>
+            </ul>
+          </nav>
+          <button class="theme-toggle" type="button">
+            <span class="when-light">
+              <span aria-hidden="true">◐</span>
+              <span>Dark</span>
+              <span class="sr-only">Switch to dark theme</span>
+            </span>
+            <span class="when-dark">
+              <span aria-hidden="true">◑</span>
+              <span>Light</span>
+              <span class="sr-only">Switch to light theme</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <p class="page-kicker">Release-to-release comparison</p>
+      <h1>Every word the FOMC added, edited, or dropped.</h1>
+      <p class="lead">
+        Compare any post-meeting statement against the immediately preceding release, with
+        inline word diffs, extracted stance and topic labels, and exact evidence phrases.
+      </p>
+
+      <div class="figure-header">
+        <div id="iconic-jumps" class="chip-group" role="group" aria-label="Notable meetings"></div>
+        <div id="redline-meta" class="figure-meta"></div>
+      </div>
+
+      <div class="redline-toolbar">
+        <button id="prev-btn" class="nav-btn" type="button">← Previous</button>
+        <label class="sr-only" for="meeting-select">Select FOMC statement</label>
+        <select id="meeting-select" class="meeting-select"></select>
+        <button id="next-btn" class="nav-btn" type="button">Next →</button>
+        <div id="filter-toggles" class="chip-group" role="group" aria-label="Sentence filter"></div>
+      </div>
+
+      <section id="release-summary" class="finding-banner" aria-label="Selected release metrics"></section>
+
+      <section id="redline-list" class="redline-list" aria-label="Sentence redline">
+        Loading redline…
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>CBCE · Public Federal Reserve releases · Non-commercial research</span>
+        <span>Encoder tags appear when the fine-tuned encoder disagrees with the LLM.</span>
+      </div>
+    </footer>
+
+    <script type="module" src="assets/redline.js"></script>
+  </body>
+</html>

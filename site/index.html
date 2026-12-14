@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var s = localStorage.getItem("color-scheme");
+        if (s === "light" || s === "dark") {
+          document.querySelector('meta[name="color-scheme"]').content = s;
+        }
+      } catch (e) {}
+    </script>
+    <title>CBCE — Federal Reserve Stance Timeline (1999–2026)</title>
+    <meta
+      name="description"
+      content="Reproducible hawkish/dovish stance tracking of Federal Reserve FOMC statements from 1999 to 2026, evaluated against baselines and daily Treasury yields."
+    />
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="site-brand" href="index.html">
+          <span class="site-brand-mark">CBCE</span>
+          <span class="site-brand-sub">Federal Reserve · 1999–2026</span>
+        </a>
+        <div class="header-controls">
+          <nav class="site-nav" aria-label="Primary">
+            <button
+              class="menu-button"
+              type="button"
+              popovertarget="site-menu"
+              popovertargetaction="toggle"
+              aria-controls="site-menu"
+            >
+              <span>Menu</span>
+            </button>
+            <ul id="site-menu" class="site-menu" popover="auto">
+              <li><a href="index.html" aria-current="page">Timeline</a></li>
+              <li><a href="redline.html">Release Redline</a></li>
+              <li><a href="evidence.html">Evidence</a></li>
+              <li><a href="method.html">Method</a></li>
+            </ul>
+          </nav>
+          <button class="theme-toggle" type="button">
+            <span class="when-light">
+              <span aria-hidden="true">◐</span>
+              <span>Dark</span>
+              <span class="sr-only">Switch to dark theme</span>
+            </span>
+            <span class="when-dark">
+              <span aria-hidden="true">◑</span>
+              <span>Light</span>
+              <span class="sr-only">Switch to light theme</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <p class="page-kicker">Central Bank Communication Engine · Research Monograph</p>
+      <h1>Twenty-seven years of Federal Reserve policy stance.</h1>
+      <p class="lead">
+        A reproducible pipeline turning every post-meeting FOMC statement into structured
+        hawkish/dovish scores, release redlines, and an honest test of whether statement wording
+        explains same-day moves in US Treasury yields.
+      </p>
+
+      <section class="finding-banner" aria-label="Headline summary">
+        <div class="stat-block">
+          <p class="stat-label">Archive coverage</p>
+          <p class="stat-value"><span id="stat-count">228</span> statements</p>
+          <p class="stat-note"><span id="stat-span">1999–2026</span> · 2,888 sentences</p>
+        </div>
+        <div class="stat-block">
+          <p class="stat-label">Held-out test F1</p>
+          <p class="stat-value">0.620 / 0.588</p>
+          <p class="stat-note">Encoder vs. local qwen3:4b (tied; both beat FinBERT)</p>
+        </div>
+        <div class="stat-block">
+          <p class="stat-label">Primary yield result</p>
+          <p class="stat-value">Null (p = 0.22)</p>
+          <p class="stat-note">Full-sample 2Y yield beta +2.45 bps [-3.17, +8.08]</p>
+        </div>
+        <div class="stat-block">
+          <p class="stat-label">Leakage checks</p>
+          <p class="stat-value">0% verbatim</p>
+          <p class="stat-note">93% masking stability; holds post-May 2025 cutoff</p>
+        </div>
+      </section>
+
+      <section class="figure-panel" aria-labelledby="timeline-heading">
+        <div class="figure-header">
+          <div>
+            <h2 id="timeline-heading" class="figure-title">
+              Statement stance tracks five rate cycles — while FinBERT reads 2022 tightening
+              backwards.
+            </h2>
+            <p class="figure-subtitle">
+              Unweighted net stance per statement: (hawkish − dovish) / sentences. Hover any
+              meeting to inspect; click to open its sentence-by-sentence redline.
+            </p>
+          </div>
+          <div id="timeline-meta" class="figure-meta"></div>
+        </div>
+
+        <div class="controls-bar">
+          <div id="scorer-toggles" class="chip-group" role="group" aria-label="Toggle scorers"></div>
+          <div id="smooth-toggles" class="chip-group" role="group" aria-label="Smoothing"></div>
+        </div>
+
+        <div class="chart-frame">
+          <div id="timeline-chart">Loading timeline…</div>
+          <div id="timeline-readout" class="readout-bar" aria-live="polite"></div>
+          <p class="chart-footnote">
+            <span>Shaded bands mark major easing and tightening episodes.</span>
+            <span>Research only — not investment advice.</span>
+          </p>
+        </div>
+      </section>
+
+      <section class="figure-panel" aria-labelledby="topic-heading">
+        <div class="figure-header">
+          <div>
+            <h2 id="topic-heading" class="figure-title">
+              Financial stability language leans strongly dovish; inflation and labour lean hawkish.
+            </h2>
+            <p class="figure-subtitle">
+              Mean sentence stance extracted by qwen3:4b (stance_v2) across all 228 FOMC statements,
+              grouped by primary policy topic.
+            </p>
+          </div>
+          <div id="topic-meta" class="figure-meta"></div>
+        </div>
+
+        <div class="chart-frame">
+          <div id="topic-chart">Loading topic breakdown…</div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>CBCE · Non-commercial research project · Zero tracking · Static export</span>
+        <span>Every chart traces to a committed run ID in <a href="method.html">Method</a>.</span>
+      </div>
+    </footer>
+
+    <script type="module" src="assets/timeline.js"></script>
+  </body>
+</html>

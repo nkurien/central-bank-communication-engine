@@ -36,6 +36,7 @@ from cbce.scoring import encoder
 from cbce.scoring.llm import CallCache, LLMScorer, Prompt
 from cbce.scoring.llm_client import OllamaClient
 from cbce.scoring.statements import build_real_scorers, score_corpus, score_run_config
+from cbce.site.export import export_site_data
 from cbce.sources.base import Fetcher
 from cbce.sources.fed.adapter import FedAdapter
 from cbce.sources.fetch import http_fetch, rate_limited
@@ -142,6 +143,9 @@ def build_parser() -> argparse.ArgumentParser:
     lk.add_argument("--no-record", action="store_true", help="print only; do not record a run")
     lk.add_argument("--db", type=Path, default=Path("data/processed/cbce.duckdb"))
     lk.add_argument("--raw", type=Path, default=Path("data/raw"))
+    st = commands.add_parser("site", help="export run-traceable JSON files for the static site")
+    st.add_argument("--db", type=Path, default=Path("data/processed/cbce.duckdb"))
+    st.add_argument("--out", type=Path, default=Path("site/data"))
     return parser
 
 
@@ -336,6 +340,18 @@ def main(argv: Sequence[str] | None = None, *, fetch: Fetcher | None = None) -> 
             return 2
         print(format_leakage_report(metrics))
         print(f"recorded as {run.run_id}" if run else "NOT RECORDED: not usable for any figure")
+        return 0
+    if args.command == "site":
+        conn = duckdb.connect(str(args.db), read_only=True)
+        try:
+            report = export_site_data(conn, args.out)
+        except ValueError as error:
+            print(f"refused: {error}")
+            return 2
+        print(
+            f"exported {len(report.files)} files to {report.output_dir} "
+            f"(statements={report.statements}, event_study={report.runs.event_study_run_id})"
+        )
         return 0
     fetcher = fetch or rate_limited(http_fetch, args.interval)
     args.db.parent.mkdir(parents=True, exist_ok=True)

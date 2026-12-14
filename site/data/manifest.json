@@ -1,0 +1,60 @@
+{
+  "generated_at": "2026-12-14T01:18:37.974298+00:00",
+  "bank": "fed",
+  "doc_type": "statement",
+  "statement_count": 228,
+  "first_date": "1999-05-18",
+  "last_date": "2026-10-28",
+  "run_ids": {
+    "dev_eval": "run-20261102T193544Z-3d84393",
+    "test_eval": "run-20261213T223115Z-dba4eb0",
+    "baseline_statement_scores": "run-20261213T232109Z-f2bb05b",
+    "llm_statement_scores": "run-20261213T234444Z-41d9679",
+    "event_study": "run-20261214T005455Z-41d9679",
+    "leakage_tests": "run-20261214T010851Z-eaba933"
+  },
+  "runs": [
+    {
+      "role": "dev_eval",
+      "run_id": "run-20261102T193544Z-3d84393",
+      "git_sha": "3d8439345fb67658abf75c3bafee7f3b313a4482",
+      "config_hash": "c06a038b3e42b57bda4db282b69ddb9780d4721acc8e41e99877336e3e57c2db",
+      "started_at": "2026-11-02 19:35:44.831814+00"
+    },
+    {
+      "role": "test_eval",
+      "run_id": "run-20261213T223115Z-dba4eb0",
+      "git_sha": "dba4eb0308137920bfc169cdc890e1025d5984de",
+      "config_hash": "a96f0cca7b1b6a82065baa63ba606e97f65bba350f6c8768a0b8fc48f5f094b1",
+      "started_at": "2026-12-13 22:31:15.201457+00"
+    },
+    {
+      "role": "baseline_statement_scores",
+      "run_id": "run-20261213T232109Z-f2bb05b",
+      "git_sha": "f2bb05bf3d3f517525941391ef8e27c0639de9a9",
+      "config_hash": "d6590abd384465461e9113ab93b43784ef959c0bc228c249ae1124ceb08bb431",
+      "started_at": "2026-12-13 23:21:09.474725+00"
+    },
+    {
+      "role": "llm_statement_scores",
+      "run_id": "run-20261213T234444Z-41d9679",
+      "git_sha": "41d967964f0479d9c5ae6aede1b7b0edd7c44121",
+      "config_hash": "7791f2d86dabf9b3546d4ccc1a9717e04e6cf05b8e7f5d4f0af6e7b1445b593e",
+      "started_at": "2026-12-13 23:44:44.401802+00"
+    },
+    {
+      "role": "event_study",
+      "run_id": "run-20261214T005455Z-41d9679",
+      "git_sha": "41d967964f0479d9c5ae6aede1b7b0edd7c44121",
+      "config_hash": "7d666e36fc0f3dc6574c02de33af37b9274ded9f8e997b2326240585b177d3ec",
+      "started_at": "2026-12-14 00:54:55.891979+00"
+    },
+    {
+      "role": "leakage_tests",
+      "run_id": "run-20261214T010851Z-eaba933",
+      "git_sha": "eaba933ae3d92e327e1da6d18940ed875f17c894",
+      "config_hash": "18ad582c772a643054943a68f4ca62147e1f674b8430b8aee94e0e187f923bd1",
+      "started_at": "2026-12-14 01:08:51.023343+00"
+    }
+  ]
+}

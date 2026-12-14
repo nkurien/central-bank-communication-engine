@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var s = localStorage.getItem("color-scheme");
+        if (s === "light" || s === "dark") {
+          document.querySelector('meta[name="color-scheme"]').content = s;
+        }
+      } catch (e) {}
+    </script>
+    <title>Evidence — CBCE</title>
+    <meta
+      name="description"
+      content="FOMC yield event study with HC3 robust standard errors, held-out sentence classification benchmarks, and LLM leakage diagnostics."
+    />
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="site-brand" href="index.html">
+          <span class="site-brand-mark">CBCE</span>
+          <span class="site-brand-sub">Federal Reserve · 1999–2026</span>
+        </a>
+        <div class="header-controls">
+          <nav class="site-nav" aria-label="Primary">
+            <button
+              class="menu-button"
+              type="button"
+              popovertarget="site-menu"
+              popovertargetaction="toggle"
+              aria-controls="site-menu"
+            >
+              <span>Menu</span>
+            </button>
+            <ul id="site-menu" class="site-menu" popover="auto">
+              <li><a href="index.html">Timeline</a></li>
+              <li><a href="redline.html">Release Redline</a></li>
+              <li><a href="evidence.html" aria-current="page">Evidence</a></li>
+              <li><a href="method.html">Method</a></li>
+            </ul>
+          </nav>
+          <button class="theme-toggle" type="button">
+            <span class="when-light">
+              <span aria-hidden="true">◐</span>
+              <span>Dark</span>
+              <span class="sr-only">Switch to dark theme</span>
+            </span>
+            <span class="when-dark">
+              <span aria-hidden="true">◑</span>
+              <span>Light</span>
+              <span class="sr-only">Switch to light theme</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <p class="page-kicker">Empirical Evaluation · Event Study, Benchmarks &amp; Leakage</p>
+      <h1>Does statement wording move yields — and can we trust the scorer?</h1>
+      <p class="lead">
+        This project is judged on method, not on finding a trading edge. Null results are shown
+        as prominently as positive ones, with robust standard errors, permutation tests, and
+        three leakage checks.
+      </p>
+
+      <aside class="null-callout" aria-label="Primary empirical finding">
+        <h2 class="null-callout-title">
+          Primary result: null on full-sample same-day 2-year Treasury yields (1999–2026).
+        </h2>
+        <p>
+          Across 227 meeting-to-meeting statement diffs, every scorer’s 95% HC3 confidence interval
+          for 2-year yield changes includes zero (LLM +2.45 bps [-3.17, +8.08], p = 0.221;
+          R² &lt; 1%). An exploratory 2016–2026 sub-period shows a larger positive LLM slope
+          (+15.03 bps, p = 0.011), which we flag as a subgroup observation rather than a headline
+          claim.
+        </p>
+      </aside>
+
+      <section class="figure-panel" aria-labelledby="event-heading">
+        <div class="figure-header">
+          <div>
+            <h2 id="event-heading" class="figure-title">
+              Full-sample 2-year yield slopes are positive across all scorers, but none clear
+              statistical noise.
+            </h2>
+            <p class="figure-subtitle">
+              OLS slope (basis points per +1.0 change in net stance diff) with 95% HC3 confidence
+              intervals, 5,000-draw permutation p-values, and pre-release / non-FOMC placebos.
+            </p>
+          </div>
+          <div id="event-study-meta" class="figure-meta"></div>
+        </div>
+
+        <div class="controls-bar">
+          <div id="series-toggles" class="chip-group" role="group" aria-label="Yield maturity"></div>
+          <div id="window-toggles" class="chip-group" role="group" aria-label="Sample window"></div>
+        </div>
+
+        <div class="chart-frame">
+          <div id="event-study-chart">Loading event study…</div>
+        </div>
+        <div id="event-study-table" style="margin-block-start: 1rem"></div>
+      </section>
+
+      <section class="figure-panel" aria-labelledby="bench-heading">
+        <div class="figure-header">
+          <div>
+            <h2 id="bench-heading" class="figure-title">
+              On held-out years, a fine-tuned encoder ties the local LLM — and both beat FinBERT
+              and dictionaries.
+            </h2>
+            <p class="figure-subtitle">
+              Macro-F1 with 95% year-clustered bootstrap intervals on 7 frozen test years (1998,
+              2002, 2006, 2010, 2014, 2018, 2022; n = 563). Prompt stance_v2 was frozen before
+              reading this split once.
+            </p>
+          </div>
+          <div id="benchmark-meta" class="figure-meta"></div>
+        </div>
+
+        <div class="chart-frame">
+          <div id="benchmark-chart">Loading benchmark…</div>
+        </div>
+        <div id="benchmark-table" style="margin-block-start: 1rem"></div>
+      </section>
+
+      <section class="figure-panel" aria-labelledby="leakage-heading">
+        <div class="figure-header">
+          <div>
+            <h2 id="leakage-heading" class="figure-title">
+              Three leakage tests find no evidence that qwen3:4b memorised FOMC history.
+            </h2>
+            <p class="figure-subtitle">
+              Agreement with the 2019-pretrained encoder holds steady after Qwen3’s May 2025
+              cutoff, date/rate masking flips only 7% of labels (vs. 19% for the encoder), and
+              verbatim completion rate is 0% across all groups.
+            </p>
+          </div>
+          <div id="leakage-meta" class="figure-meta"></div>
+        </div>
+
+        <div id="leakage-grid" class="two-col">Loading leakage diagnostics…</div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>CBCE · Method over alpha · Non-commercial research</span>
+        <span>All figures trace to committed runs in <a href="method.html">Method</a>.</span>
+      </div>
+    </footer>
+
+    <script type="module" src="assets/evidence.js"></script>
+  </body>
+</html>

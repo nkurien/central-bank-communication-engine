@@ -55,6 +55,7 @@ def fake_fetch(url: str) -> FetchResult:
             "2025-05-01",
             id="eval_leakage_defaults",
         ),
+        pytest.param(["site"], "out", Path("site/data"), id="site_defaults"),
     ],
 )
 def test_parser_options(argv: list[str], attribute: str, expected: object) -> None:

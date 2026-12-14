@@ -1,4 +1,4 @@
-.PHONY: setup test lint ingest reparse eval-dev eval-test score fetch-yields eval-events eval-leakage
+.PHONY: setup test lint ingest reparse eval-dev eval-test score fetch-yields eval-events eval-leakage site
 
 setup:
 	uv sync
@@ -44,3 +44,7 @@ eval-events:
 # Leakage diagnostics: pre/post cutoff split, masking ablation, memorisation probe.
 eval-leakage:
 	uv run python -m cbce.cli eval-leakage $(ARGS)
+
+# Export run-traceable JSON data for the static site in site/data/.
+site:
+	uv run python -m cbce.cli site $(ARGS)
