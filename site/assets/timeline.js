@@ -1,12 +1,12 @@
-import { bootstrapChrome, el, fmtSigned, loadJson, runBadge, svgEl } from "./common.js";
+import { bootstrapChrome, el, fmtDate, fmtSigned, loadJson, runBadge, svgEl } from "./common.js";
 
 bootstrapChrome();
 
 const SCORERS = [
-  { key: "llm", label: "LLM (qwen3:4b, stance_v2)", color: "var(--hawk)", width: 2.3 },
-  { key: "encoder", label: "DistilRoBERTa encoder", color: "var(--dove)", width: 2.0 },
-  { key: "hand_list_v1", label: "Hand word list", color: "var(--amber)", width: 1.5 },
-  { key: "finbert", label: "FinBERT (inference)", color: "var(--plum)", width: 1.5 },
+  { key: "llm", label: "Language model (Qwen3)", color: "var(--hawk)", width: 2.3 },
+  { key: "encoder", label: "Fine-tuned classifier", color: "var(--dove)", width: 2.0 },
+  { key: "hand_list_v1", label: "Central bank word list", color: "var(--amber)", width: 1.5 },
+  { key: "finbert", label: "FinBERT", color: "var(--plum)", width: 1.5 },
 ];
 
 const REGIMES = [
@@ -228,18 +228,18 @@ function renderTimelineChart(container, readout, statements, activeScorers, smoo
 
     readout.replaceChildren(
       el("span", {}, [
-        el("strong", { text: s.date }),
-        ` (${s.n_sentences} sentences) · LLM `,
+        el("strong", { text: fmtDate(s.date) }),
+        ` · Language model `,
         el("strong", { text: fmtSigned(s.scores.llm, 2) }),
-        ` (diff ${fmtSigned(s.diffs.llm, 2)}) · Encoder `,
+        ` (change ${fmtSigned(s.diffs.llm, 2)}) · Classifier `,
         el("strong", { text: fmtSigned(s.scores.encoder, 2) }),
-        ` · 2Y yield `,
+        ` · 2-year yield `,
         el("strong", { text: fmtSigned(s.yield_change_2y_bps, 1, " bps") }),
       ]),
       el("a", {
         href: `redline.html?doc=${encodeURIComponent(s.doc_id)}`,
         class: "run-badge",
-        text: "Inspect redline →",
+        text: "See wording changes →",
       })
     );
   }
@@ -379,16 +379,16 @@ async function init() {
 
   const timelineMeta = document.getElementById("timeline-meta");
   timelineMeta.replaceChildren(
-    el("span", { text: `n = ${timeline.statements.length} statements` }),
-    runBadge(timeline.run_ids.llm, "LLM"),
+    el("span", { text: `${timeline.statements.length} statements` }),
+    runBadge(timeline.run_ids.llm, "AI run"),
     runBadge(timeline.run_ids.baselines, "Baselines")
   );
 
   const topicMeta = document.getElementById("topic-meta");
   const totalSents = timeline.topic_summary.reduce((a, b) => a + b.n_sentences, 0);
   topicMeta.replaceChildren(
-    el("span", { text: `n = ${totalSents.toLocaleString()} sentences` }),
-    runBadge(timeline.run_ids.llm, "LLM")
+    el("span", { text: `${totalSents.toLocaleString()} sentences` }),
+    runBadge(timeline.run_ids.llm, "Run")
   );
 
   const activeScorers = new Set(["llm", "encoder", "finbert"]);

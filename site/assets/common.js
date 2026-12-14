@@ -143,13 +143,22 @@ export function svgEl(tag, attrs = {}, children = []) {
 
 export function runBadge(runId, label) {
   if (!runId) return null;
-  const short = runId.length > 26 ? `${runId.slice(0, 20)}…${runId.slice(-7)}` : runId;
+  const sha = runId.slice(-7);
   return el("a", {
     class: "run-badge",
     href: `method.html#${encodeURIComponent(runId)}`,
-    title: `Trace ${runId} in the run ledger`,
-    text: label ? `${label}: ${short}` : runId,
+    title: `Inspect full run ${runId} in Method`,
+    text: label ? `${label} (${sha})` : `Run ${sha}`,
   });
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function fmtDate(iso) {
+  if (!iso || iso.length < 10) return iso || "—";
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  const month = MONTHS[Number(m) - 1];
+  return month ? `${Number(d)} ${month} ${y}` : iso;
 }
 
 export function fmtSigned(val, digits = 2, suffix = "") {

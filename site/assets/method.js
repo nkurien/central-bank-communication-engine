@@ -3,12 +3,12 @@ import { bootstrapChrome, el, loadJson } from "./common.js";
 bootstrapChrome();
 
 const ROLE_LABELS = {
-  dev_eval: "DEV prompt tuning (stance_v2)",
-  test_eval: "Held-out test split (one-shot)",
-  baseline_statement_scores: "Statement scoring (4 baselines)",
-  llm_statement_scores: "Statement scoring (qwen3:4b)",
-  event_study: "FOMC yield event study (5 scorers)",
-  leakage_tests: "Leakage & memorisation suite",
+  dev_eval: "Prompt development (dev split)",
+  test_eval: "Held-out accuracy test (7 unseen years)",
+  baseline_statement_scores: "Statement scoring (4 baseline models)",
+  llm_statement_scores: "Statement scoring (local Qwen3)",
+  event_study: "Treasury yield event study (5 models)",
+  leakage_tests: "Memorisation and cutoff checks",
 };
 
 async function init() {

@@ -1,13 +1,30 @@
-import { bootstrapChrome, el, fmtSigned, loadJson, runBadge } from "./common.js";
+import { bootstrapChrome, el, fmtDate, fmtSigned, loadJson, runBadge } from "./common.js";
 
 bootstrapChrome();
 
+const KIND_LABELS = {
+  added: "Added",
+  removed: "Removed",
+  modified: "Edited",
+  unchanged: "Unchanged",
+};
+
+const TOPIC_LABELS = {
+  inflation: "Inflation",
+  labour: "Jobs",
+  forward_guidance: "Rate guidance",
+  growth: "Growth",
+  balance_sheet: "Balance sheet",
+  financial_stability: "Financial stability",
+  other: "Procedural",
+};
+
 const ICONIC_DATES = [
   { label: "Latest", date: null },
-  { label: "2024 Pivot", date: "2024-09-18" },
-  { label: "2022 Liftoff", date: "2022-03-16" },
-  { label: "2020 COVID", date: "2020-03-15" },
-  { label: "2008 ZLB", date: "2008-12-16" },
+  { label: "2024 rate cut", date: "2024-09-18" },
+  { label: "2022 first hike", date: "2022-03-16" },
+  { label: "2020 COVID cut", date: "2020-03-15" },
+  { label: "2008 zero rates", date: "2008-12-16" },
 ];
 
 function pillForStance(stance, prefix = "") {
@@ -20,23 +37,23 @@ function pillForStance(stance, prefix = "") {
 
 function renderSentenceCard(item) {
   const meta = el("div", { class: "sentence-meta" }, [
-    el("span", { class: "pill", text: item.kind }),
+    el("span", { class: "pill", text: KIND_LABELS[item.kind] || item.kind }),
   ]);
 
   if (item.llm) {
     meta.append(
-      pillForStance(item.llm.stance, "LLM"),
-      el("span", { class: "pill", text: item.llm.topic.replace("_", " ") })
+      pillForStance(item.llm.stance),
+      el("span", { class: "pill", text: TOPIC_LABELS[item.llm.topic] || item.llm.topic })
     );
   } else if (item.prev_llm) {
     meta.append(
       pillForStance(item.prev_llm.stance, "Was"),
-      el("span", { class: "pill", text: item.prev_llm.topic.replace("_", " ") })
+      el("span", { class: "pill", text: TOPIC_LABELS[item.prev_llm.topic] || item.prev_llm.topic })
     );
   }
 
   if (item.encoder_stance && (!item.llm || item.encoder_stance !== item.llm.stance)) {
-    meta.append(pillForStance(item.encoder_stance, "Encoder"));
+    meta.append(pillForStance(item.encoder_stance, "Classifier"));
   }
 
   const body = el("p", { class: "sentence-body" });
@@ -71,9 +88,8 @@ async function init() {
 
   const metaBar = document.getElementById("redline-meta");
   metaBar.replaceChildren(
-    el("span", { text: `${statements.length} releases` }),
-    runBadge(data.run_ids.llm, "LLM"),
-    runBadge(data.run_ids.baselines, "Baselines")
+    el("span", { text: `${statements.length} statements` }),
+    runBadge(data.run_ids.llm, "AI run")
   );
 
   const select = document.getElementById("meeting-select");
@@ -83,7 +99,7 @@ async function init() {
     select.append(
       el("option", {
         value: String(i),
-        text: `${s.date}  ·  LLM ${fmtSigned(s.scores.llm, 2)} (Δ ${diffStr})`,
+        text: `${fmtDate(s.date)}  ·  tone ${fmtSigned(s.scores.llm, 2)} (${diffStr})`,
       })
     );
   }
@@ -112,42 +128,42 @@ async function init() {
 
     summaryEl.replaceChildren(
       el("div", { class: "stat-block" }, [
-        el("p", { class: "stat-label", text: "Release date" }),
-        el("p", { class: "stat-value", text: s.date }),
+        el("p", { class: "stat-label", text: "Meeting date" }),
+        el("p", { class: "stat-value", text: fmtDate(s.date) }),
         el("p", {
           class: "stat-note",
-          text: s.prev_date ? `vs. ${s.prev_date} (${s.precision} precision)` : "First release in archive",
+          text: s.prev_date ? `Compared with ${fmtDate(s.prev_date)}` : "First statement in archive",
         }),
       ]),
       el("div", { class: "stat-block" }, [
-        el("p", { class: "stat-label", text: "LLM net stance" }),
+        el("p", { class: "stat-label", text: "Statement tone" }),
         el("p", { class: "stat-value", text: fmtSigned(s.scores.llm, 2) }),
         el("p", {
           class: "stat-note",
-          text: `Δ ${fmtSigned(s.diffs.llm, 2)} · Encoder ${fmtSigned(s.scores.encoder, 2)}`,
+          text: `Change ${fmtSigned(s.diffs.llm, 2)} · Classifier ${fmtSigned(s.scores.encoder, 2)}`,
         }),
       ]),
       el("div", { class: "stat-block" }, [
-        el("p", { class: "stat-label", text: "Same-day yields" }),
+        el("p", { class: "stat-label", text: "Same-day bond move" }),
         el("p", { class: "stat-value", text: fmtSigned(s.yield_change_2y_bps, 1, " bps") }),
         el("p", {
           class: "stat-note",
-          text: `2Y Treasury · 10Y ${fmtSigned(s.yield_change_10y_bps, 1, " bps")}`,
+          text: `2-year Treasury · 10-year ${fmtSigned(s.yield_change_10y_bps, 1, " bps")}`,
         }),
       ]),
       el("div", { class: "stat-block" }, [
-        el("p", { class: "stat-label", text: "Text changes" }),
+        el("p", { class: "stat-label", text: "Edits vs. prior" }),
         el("p", {
           class: "stat-value",
-          text: `+${s.counts.added} / ~${s.counts.modified} / -${s.counts.removed}`,
+          text: `${s.counts.added} added · ${s.counts.modified} edited`,
         }),
         el("p", { class: "stat-note" }, [
-          `${s.counts.unchanged} unchanged · `,
+          `${s.counts.removed} cut · ${s.counts.unchanged} kept · `,
           el("a", {
             href: s.source_url,
             target: "_blank",
             rel: "noopener noreferrer",
-            text: "Original Fed page ↗",
+            text: "Original Fed release ↗",
           }),
         ]),
       ])

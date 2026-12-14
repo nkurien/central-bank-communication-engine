@@ -15,7 +15,7 @@
     <title>Evidence — CBCE</title>
     <meta
       name="description"
-      content="FOMC yield event study with HC3 robust standard errors, held-out sentence classification benchmarks, and LLM leakage diagnostics."
+      content="Do Federal Reserve statement tone shifts explain same-day Treasury yield moves? Event study, out-of-sample benchmarks, and leakage checks."
     />
     <link rel="stylesheet" href="assets/style.css" />
   </head>
@@ -39,7 +39,7 @@
             </button>
             <ul id="site-menu" class="site-menu" popover="auto">
               <li><a href="index.html">Timeline</a></li>
-              <li><a href="redline.html">Release Redline</a></li>
+              <li><a href="redline.html">Redlines</a></li>
               <li><a href="evidence.html" aria-current="page">Evidence</a></li>
               <li><a href="method.html">Method</a></li>
             </ul>
@@ -61,24 +61,25 @@
     </header>
 
     <main>
-      <p class="page-kicker">Empirical Evaluation · Event Study, Benchmarks &amp; Leakage</p>
-      <h1>Does statement wording move yields — and can we trust the scorer?</h1>
+      <p class="page-kicker">Market tests &amp; validation</p>
+      <h1>Does statement tone move bond yields?</h1>
       <p class="lead">
-        This project is judged on method, not on finding a trading edge. Null results are shown
-        as prominently as positive ones, with robust standard errors, permutation tests, and
-        three leakage checks.
+        Scoring text is only half the question. Below is what happens when we test statement tone
+        shifts against same-day US Treasury yields, compare our models on unseen years, and check
+        whether the language model is just remembering history.
       </p>
 
-      <aside class="null-callout" aria-label="Primary empirical finding">
+      <aside class="null-callout" aria-label="Main finding">
         <h2 class="null-callout-title">
-          Primary result: null on full-sample same-day 2-year Treasury yields (1999–2026).
+          Short answer: no reliable link across the full 1999–2026 record.
         </h2>
         <p>
-          Across 227 meeting-to-meeting statement diffs, every scorer’s 95% HC3 confidence interval
-          for 2-year yield changes includes zero (LLM +2.45 bps [-3.17, +8.08], p = 0.221;
-          R² &lt; 1%). An exploratory 2016–2026 sub-period shows a larger positive LLM slope
-          (+15.03 bps, p = 0.011), which we flag as a subgroup observation rather than a headline
-          claim.
+          Across 227 meeting-to-meeting changes, every method leans in the expected direction on
+          2-year yields, but none can be separated from normal daily noise (language model: +2.5
+          basis points per full tone shift, 95% range −3.2 to +8.1, p = 0.22). In the more recent
+          2016–2026 period alone, the language model does show a larger positive move (+15.0 bps,
+          p = 0.011), which is worth watching but remains a subgroup result rather than a headline
+          finding.
         </p>
       </aside>
 
@@ -86,24 +87,27 @@
         <div class="figure-header">
           <div>
             <h2 id="event-heading" class="figure-title">
-              Full-sample 2-year yield slopes are positive across all scorers, but none clear
-              statistical noise.
+              Full-sample yield responses point upward for every model, but all cross zero.
             </h2>
             <p class="figure-subtitle">
-              OLS slope (basis points per +1.0 change in net stance diff) with 95% HC3 confidence
-              intervals, 5,000-draw permutation p-values, and pre-release / non-FOMC placebos.
+              Estimated yield change (in basis points) for a full 1-point shift in statement tone.
+              Horizontal lines show 95% confidence ranges; crossing the vertical zero line means
+              the effect cannot be separated from chance.
             </p>
           </div>
-          <div id="event-study-meta" class="figure-meta"></div>
         </div>
 
         <div class="controls-bar">
-          <div id="series-toggles" class="chip-group" role="group" aria-label="Yield maturity"></div>
-          <div id="window-toggles" class="chip-group" role="group" aria-label="Sample window"></div>
+          <div id="series-toggles" class="chip-group" role="group" aria-label="Bond maturity"></div>
+          <div id="window-toggles" class="chip-group" role="group" aria-label="Time period"></div>
         </div>
 
         <div class="chart-frame">
           <div id="event-study-chart">Loading event study…</div>
+          <p class="chart-footnote">
+            <span>OLS with HC3 robust standard errors and 5,000-draw permutation p-values.</span>
+            <span id="event-study-meta" class="figure-meta"></span>
+          </p>
         </div>
         <div id="event-study-table" style="margin-block-start: 1rem"></div>
       </section>
@@ -112,20 +116,22 @@
         <div class="figure-header">
           <div>
             <h2 id="bench-heading" class="figure-title">
-              On held-out years, a fine-tuned encoder ties the local LLM — and both beat FinBERT
-              and dictionaries.
+              On unseen years, a small fine-tuned classifier ties the language model, and both
+              beat FinBERT and word lists.
             </h2>
             <p class="figure-subtitle">
-              Macro-F1 with 95% year-clustered bootstrap intervals on 7 frozen test years (1998,
-              2002, 2006, 2010, 2014, 2018, 2022; n = 563). Prompt stance_v2 was frozen before
-              reading this split once.
+              Sentence-level macro-F1 (0 = useless, 1 = perfect) on seven whole years held back
+              from training and prompt tuning (1998, 2002, 2006, 2010, 2014, 2018, 2022).
             </p>
           </div>
-          <div id="benchmark-meta" class="figure-meta"></div>
         </div>
 
         <div class="chart-frame">
           <div id="benchmark-chart">Loading benchmark…</div>
+          <p class="chart-footnote">
+            <span>95% intervals resample whole years rather than individual sentences.</span>
+            <span id="benchmark-meta" class="figure-meta"></span>
+          </p>
         </div>
         <div id="benchmark-table" style="margin-block-start: 1rem"></div>
       </section>
@@ -134,25 +140,28 @@
         <div class="figure-header">
           <div>
             <h2 id="leakage-heading" class="figure-title">
-              Three leakage tests find no evidence that qwen3:4b memorised FOMC history.
+              Did the language model just memorise past Fed meetings? Three checks say no.
             </h2>
             <p class="figure-subtitle">
-              Agreement with the 2019-pretrained encoder holds steady after Qwen3’s May 2025
-              cutoff, date/rate masking flips only 7% of labels (vs. 19% for the encoder), and
-              verbatim completion rate is 0% across all groups.
+              Because modern language models were trained on public web text up to early 2025,
+              good historical scores could come from memory instead of reading. We tested that
+              three different ways.
             </p>
           </div>
-          <div id="leakage-meta" class="figure-meta"></div>
         </div>
 
-        <div id="leakage-grid" class="two-col">Loading leakage diagnostics…</div>
+        <div id="leakage-grid" class="two-col">Loading checks…</div>
+        <p class="chart-footnote">
+          <span>Compared against a 2019-pretrained classifier that could not have seen 2020–2026.</span>
+          <span id="leakage-meta" class="figure-meta"></span>
+        </p>
       </section>
     </main>
 
     <footer class="site-footer">
       <div class="footer-inner">
-        <span>CBCE · Method over alpha · Non-commercial research</span>
-        <span>All figures trace to committed runs in <a href="method.html">Method</a>.</span>
+        <span>CBCE · Non-commercial research · Not investment advice</span>
+        <span>Full technical details and run log in <a href="method.html">Method</a>.</span>
       </div>
     </footer>
 

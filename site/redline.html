@@ -12,10 +12,10 @@
         }
       } catch (e) {}
     </script>
-    <title>Release Redline — CBCE</title>
+    <title>Redlines — CBCE</title>
     <meta
       name="description"
-      content="Sentence-by-sentence redline diffs between consecutive Federal Reserve FOMC statements, with extracted stance, topic, and evidence quotes."
+      content="Sentence-by-sentence wording changes between consecutive Federal Reserve statements, with tone, topic, and evidence highlights."
     />
     <link rel="stylesheet" href="assets/style.css" />
   </head>
@@ -39,7 +39,7 @@
             </button>
             <ul id="site-menu" class="site-menu" popover="auto">
               <li><a href="index.html">Timeline</a></li>
-              <li><a href="redline.html" aria-current="page">Release Redline</a></li>
+              <li><a href="redline.html" aria-current="page">Redlines</a></li>
               <li><a href="evidence.html">Evidence</a></li>
               <li><a href="method.html">Method</a></li>
             </ul>
@@ -61,11 +61,11 @@
     </header>
 
     <main>
-      <p class="page-kicker">Release-to-release comparison</p>
-      <h1>Every word the FOMC added, edited, or dropped.</h1>
+      <p class="page-kicker">Statement redlines</p>
+      <h1>What changed from one Fed meeting to the next.</h1>
       <p class="lead">
-        Compare any post-meeting statement against the immediately preceding release, with
-        inline word diffs, extracted stance and topic labels, and exact evidence phrases.
+        Pick any FOMC statement to see every sentence added, edited, or cut compared with the
+        previous meeting, alongside the model’s tone label and the phrase that drove it.
       </p>
 
       <div class="figure-header">
@@ -91,7 +91,7 @@
     <footer class="site-footer">
       <div class="footer-inner">
         <span>CBCE · Public Federal Reserve releases · Non-commercial research</span>
-        <span>Encoder tags appear when the fine-tuned encoder disagrees with the LLM.</span>
+        <span>A secondary tag appears when the fine-tuned classifier disagrees with the language model.</span>
       </div>
     </footer>
 

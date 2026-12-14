@@ -15,7 +15,7 @@
     <title>CBCE — Federal Reserve Stance Timeline (1999–2026)</title>
     <meta
       name="description"
-      content="Reproducible hawkish/dovish stance tracking of Federal Reserve FOMC statements from 1999 to 2026, evaluated against baselines and daily Treasury yields."
+      content="Every Federal Reserve policy statement since 1999, scored for hawkish or dovish tone and tested against US Treasury yields."
     />
     <link rel="stylesheet" href="assets/style.css" />
   </head>
@@ -39,7 +39,7 @@
             </button>
             <ul id="site-menu" class="site-menu" popover="auto">
               <li><a href="index.html" aria-current="page">Timeline</a></li>
-              <li><a href="redline.html">Release Redline</a></li>
+              <li><a href="redline.html">Redlines</a></li>
               <li><a href="evidence.html">Evidence</a></li>
               <li><a href="method.html">Method</a></li>
             </ul>
@@ -61,34 +61,34 @@
     </header>
 
     <main>
-      <p class="page-kicker">Central Bank Communication Engine · Research Monograph</p>
-      <h1>Twenty-seven years of Federal Reserve policy stance.</h1>
+      <p class="page-kicker">Federal Reserve statements · 1999–2026</p>
+      <h1>How the Fed’s tone has shifted across five rate cycles.</h1>
       <p class="lead">
-        A reproducible pipeline turning every post-meeting FOMC statement into structured
-        hawkish/dovish scores, release redlines, and an honest test of whether statement wording
-        explains same-day moves in US Treasury yields.
+        Every post-meeting FOMC statement since 1999, read sentence by sentence for whether it
+        leans toward tighter or looser monetary policy, then checked against same-day moves in US
+        bond yields.
       </p>
 
-      <section class="finding-banner" aria-label="Headline summary">
+      <section class="finding-banner" aria-label="Summary">
         <div class="stat-block">
-          <p class="stat-label">Archive coverage</p>
-          <p class="stat-value"><span id="stat-count">228</span> statements</p>
+          <p class="stat-label">Statements covered</p>
+          <p class="stat-value"><span id="stat-count">228</span></p>
           <p class="stat-note"><span id="stat-span">1999–2026</span> · 2,888 sentences</p>
         </div>
         <div class="stat-block">
-          <p class="stat-label">Held-out test F1</p>
-          <p class="stat-value">0.620 / 0.588</p>
-          <p class="stat-note">Encoder vs. local qwen3:4b (tied; both beat FinBERT)</p>
+          <p class="stat-label">Best test accuracy</p>
+          <p class="stat-value">0.62 F1</p>
+          <p class="stat-note">Fine-tuned classifier and local AI tie on unseen years</p>
         </div>
         <div class="stat-block">
-          <p class="stat-label">Primary yield result</p>
-          <p class="stat-value">Null (p = 0.22)</p>
-          <p class="stat-note">Full-sample 2Y yield beta +2.45 bps [-3.17, +8.08]</p>
+          <p class="stat-label">Link to 2-year yields</p>
+          <p class="stat-value">None found</p>
+          <p class="stat-note">+2.5 bps per full tone shift (indistinguishable from noise)</p>
         </div>
         <div class="stat-block">
-          <p class="stat-label">Leakage checks</p>
-          <p class="stat-value">0% verbatim</p>
-          <p class="stat-note">93% masking stability; holds post-May 2025 cutoff</p>
+          <p class="stat-label">Memorisation check</p>
+          <p class="stat-value">Passed</p>
+          <p class="stat-note">Holds up after May 2025 cutoff and when dates are hidden</p>
         </div>
       </section>
 
@@ -96,19 +96,19 @@
         <div class="figure-header">
           <div>
             <h2 id="timeline-heading" class="figure-title">
-              Statement stance tracks five rate cycles — while FinBERT reads 2022 tightening
+              Statement tone tracks each rate cycle, while FinBERT reads 2022 tightening
               backwards.
             </h2>
             <p class="figure-subtitle">
-              Unweighted net stance per statement: (hawkish − dovish) / sentences. Hover any
-              meeting to inspect; click to open its sentence-by-sentence redline.
+              Scores run from +1 (every sentence points to tighter policy) to −1 (every sentence
+              points to easier policy). Hover a meeting to read its numbers, or click to inspect
+              its wording changes.
             </p>
           </div>
-          <div id="timeline-meta" class="figure-meta"></div>
         </div>
 
         <div class="controls-bar">
-          <div id="scorer-toggles" class="chip-group" role="group" aria-label="Toggle scorers"></div>
+          <div id="scorer-toggles" class="chip-group" role="group" aria-label="Toggle models"></div>
           <div id="smooth-toggles" class="chip-group" role="group" aria-label="Smoothing"></div>
         </div>
 
@@ -116,8 +116,8 @@
           <div id="timeline-chart">Loading timeline…</div>
           <div id="timeline-readout" class="readout-bar" aria-live="polite"></div>
           <p class="chart-footnote">
-            <span>Shaded bands mark major easing and tightening episodes.</span>
-            <span>Research only — not investment advice.</span>
+            <span>Shaded bands mark major easing and tightening periods.</span>
+            <span id="timeline-meta" class="figure-meta"></span>
           </p>
         </div>
       </section>
@@ -126,26 +126,29 @@
         <div class="figure-header">
           <div>
             <h2 id="topic-heading" class="figure-title">
-              Financial stability language leans strongly dovish; inflation and labour lean hawkish.
+              Financial stress sentences lean strongly dovish; inflation and jobs lean hawkish.
             </h2>
             <p class="figure-subtitle">
-              Mean sentence stance extracted by qwen3:4b (stance_v2) across all 228 FOMC statements,
-              grouped by primary policy topic.
+              Average tone across all 228 statements by policy topic, as labelled by the local
+              language model.
             </p>
           </div>
-          <div id="topic-meta" class="figure-meta"></div>
         </div>
 
         <div class="chart-frame">
           <div id="topic-chart">Loading topic breakdown…</div>
+          <p class="chart-footnote">
+            <span>Positive values lean toward tighter policy; negative values toward easier policy.</span>
+            <span id="topic-meta" class="figure-meta"></span>
+          </p>
         </div>
       </section>
     </main>
 
     <footer class="site-footer">
       <div class="footer-inner">
-        <span>CBCE · Non-commercial research project · Zero tracking · Static export</span>
-        <span>Every chart traces to a committed run ID in <a href="method.html">Method</a>.</span>
+        <span>CBCE · Non-commercial research · Not investment advice</span>
+        <span>Data sources and reproducibility log in <a href="method.html">Method</a>.</span>
       </div>
     </footer>
 

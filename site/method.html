@@ -12,10 +12,10 @@
         }
       } catch (e) {}
     </script>
-    <title>Method &amp; Run Ledger — CBCE</title>
+    <title>Method — CBCE</title>
     <meta
       name="description"
-      content="Methodology, hard reproducibility rules, known limits, licences, and full run ledger for the Central Bank Communication Engine."
+      content="How CBCE scores Federal Reserve statements, what it cannot measure, data licences, and the reproducibility log."
     />
     <link rel="stylesheet" href="assets/style.css" />
   </head>
@@ -39,7 +39,7 @@
             </button>
             <ul id="site-menu" class="site-menu" popover="auto">
               <li><a href="index.html">Timeline</a></li>
-              <li><a href="redline.html">Release Redline</a></li>
+              <li><a href="redline.html">Redlines</a></li>
               <li><a href="evidence.html">Evidence</a></li>
               <li><a href="method.html" aria-current="page">Method</a></li>
             </ul>
@@ -61,77 +61,75 @@
     </header>
 
     <main>
-      <p class="page-kicker">Architecture, Discipline &amp; Provenance</p>
-      <h1>How every number on this site is produced — and where it falls short.</h1>
+      <p class="page-kicker">Method &amp; sources</p>
+      <h1>How the scores are built, and what they cannot measure.</h1>
       <p class="lead">
-        Every chart traces back to a clean git commit, a pinned model digest, a frozen prompt hash,
-        and an immutable content-addressed archive.
+        Each statement is split into sentences, scored independently by five models, averaged into
+        a simple document score, and matched to US Treasury yields on the release day.
       </p>
 
-      <ol class="pipeline-strip" aria-label="Pipeline stages">
-        <li>1. Discover</li>
-        <li>2. Fetch (immutable raw)</li>
-        <li>3. Parse &amp; Segment</li>
-        <li>4. Score (cached)</li>
-        <li>5. Aggregate &amp; Diff</li>
-        <li>6. Evaluate &amp; Leakage</li>
-        <li>7. Static Export</li>
+      <ol class="pipeline-strip" aria-label="Pipeline steps">
+        <li>1. Collect Fed statements</li>
+        <li>2. Split into sentences</li>
+        <li>3. Score each sentence</li>
+        <li>4. Average per meeting</li>
+        <li>5. Diff vs. prior meeting</li>
+        <li>6. Check against bond yields</li>
       </ol>
 
-      <section class="two-col" aria-label="Rules and known limits">
+      <section class="two-col" aria-label="Design choices and limits">
         <article class="info-card">
-          <h2>Methodological safeguards</h2>
+          <h2>Key design choices</h2>
           <ul>
             <li>
-              <strong>Whole-year splits:</strong> Labelled sentences are split by calendar year
-              (<code>years-mod4-eq2-v1</code>) instead of random sentences so no meeting leaks
-              across dev and test.
+              <strong>Simple document score:</strong> Each statement’s score is
+              <code>(hawkish − dovish) / total sentences</code>, computed in code rather than
+              asked of the language model directly.
             </li>
             <li>
-              <strong>Year-clustered uncertainty:</strong> Bootstrap confidence intervals resample
-              whole years, and paired differences reuse identical resamples.
+              <strong>Whole-year test holdout:</strong> When testing sentence accuracy, seven whole
+              calendar years were held back so sentences from the same meeting never appeared in
+              both training and testing.
             </li>
             <li>
-              <strong>Point-in-time timestamps:</strong> Every release uses its published release
-              timestamp (never fetch time). Pre-2016 “immediate release” pages are flagged at day
-              precision; weekend releases (e.g. Sunday 2020-03-15) map to the next trading close.
+              <strong>Matched to release times:</strong> Bond yield changes are measured from the
+              prior trading close to the first trading close after release (for example, Sunday’s
+              March 15, 2020 emergency cut maps from Friday to Monday).
             </li>
             <li>
-              <strong>Deterministic aggregation:</strong> Document scores are always unweighted
-              <code>(n_hawkish − n_dovish) / n_sentences</code> computed by code from sentence
-              scores, never asked of the LLM directly.
-            </li>
-            <li>
-              <strong>Clean-tree recording:</strong> Recording a run refuses if the git working tree
-              is dirty or HEAD moved mid-run.
+              <strong>Five models side by side:</strong> A local language model
+              (<code>qwen3:4b</code>), a fine-tuned classifier (<code>DistilRoBERTa</code>),
+              <code>FinBERT</code>, a hand-written central-bank word list, and the
+              Loughran–McDonald financial tone dictionary all run on the same sentences.
             </li>
           </ul>
         </article>
 
         <article class="info-card">
-          <h2>Known limits (read before citing)</h2>
+          <h2>What this cannot measure</h2>
           <ul>
             <li>
-              <strong>Daily yields only:</strong> FRED H.15 daily closes blur the 14:00 ET
-              statement, the 14:30 ET press conference, and same-day macro releases.
+              <strong>What markets already expected:</strong> Without fed funds futures data, we
+              cannot separate a genuine wording surprise from a policy move that traders had
+              already priced in.
             </li>
             <li>
-              <strong>No fed funds futures:</strong> Without market-implied rate expectations, the
-              regression cannot separate the wording surprise from what markets had already priced.
+              <strong>Intraday timing:</strong> Daily Treasury closes lump together the 2:00 p.m.
+              statement, the 2:30 p.m. press conference, and any economic data released that morning.
             </li>
             <li>
-              <strong>Domain mismatch on labelled data:</strong> <em>Trillion Dollar Words</em>
-              covers minutes, press conferences, and speeches — zero post-meeting statements — and
-              was drawn after a keyword filter.
+              <strong>Different training text:</strong> The human-labelled benchmark covers FOMC
+              minutes, press conferences, and speeches, not post-meeting statements.
             </li>
             <li>
-              <strong>Small sample:</strong> ~8 FOMC meetings per year yields wide confidence
-              intervals, especially in sub-periods.
+              <strong>Small sample size:</strong> Roughly eight scheduled meetings a year leaves
+              wide uncertainty around any yield estimate, especially in shorter sub-periods.
             </li>
             <li>
-              <strong>Local 4B extractor:</strong> <code>qwen3:4b</code> over-calls hawkish on
-              isolated sentences (test precision 0.49, recall 0.61); level bias cancels in diffs,
-              but sentence accuracy is bounded.
+              <strong>Hawkish tilt in the local model:</strong> On held-out sentences,
+              <code>qwen3:4b</code> calls hawkish slightly too often (49% precision, 61% recall).
+              A constant bias cancels out in meeting-to-meeting changes, but individual levels
+              should be read with care.
             </li>
           </ul>
         </article>
@@ -140,10 +138,10 @@
       <section class="figure-panel" aria-labelledby="ledger-heading">
         <div class="figure-header">
           <div>
-            <h2 id="ledger-heading" class="figure-title">Run ledger</h2>
+            <h2 id="ledger-heading" class="figure-title">Reproducibility ledger</h2>
             <p class="figure-subtitle">
-              Every figure on Timeline, Release Redline, and Evidence links directly to its row
-              below.
+              Every chart on this site links to the recorded run below, tying its numbers to a git
+              commit and configuration hash.
             </p>
           </div>
         </div>
@@ -151,21 +149,20 @@
       </section>
 
       <section class="prose" aria-labelledby="licences-heading">
-        <h2 id="licences-heading">Data sources &amp; licences</h2>
+        <h2 id="licences-heading">Data &amp; licences</h2>
         <p>
-          <strong>Federal Reserve statements</strong> are public releases fetched from
-          <code>federalreserve.gov</code> (1999–2026). <strong>Treasury yields</strong>
-          (<code>DGS2</code>, <code>DGS10</code>) are public H.15 series from FRED (Federal Reserve
-          Bank of St. Louis).
+          <strong>Federal Reserve statements</strong> come from <code>federalreserve.gov</code>
+          (1999–2026). <strong>US Treasury yields</strong> (2-year <code>DGS2</code> and 10-year
+          <code>DGS10</code>) come from FRED (Federal Reserve Bank of St. Louis).
         </p>
         <p>
-          <strong>Labelled evaluation data:</strong> Shah, Paturi &amp; Chava (ACL 2023),
-          <em>Trillion Dollar Words</em>, CC BY-NC 4.0. Used strictly for non-commercial research
-          evaluation; zero sentences from the dataset are redistributed in this repo or site.
-          <strong>Loughran–McDonald</strong> master dictionary (academic use, not redistributed).
-          <strong>FinBERT</strong> (<code>ProsusAI/finbert</code>, CC BY-NC-SA 4.0, inference only).
-          <strong>DistilRoBERTa</strong> (<code>distilbert/distilroberta-base</code>, Apache-2.0).
-          <strong>Qwen3-4B</strong> (Apache-2.0, local Ollama weights).
+          <strong>Labelled benchmark:</strong> Shah, Paturi &amp; Chava (ACL 2023),
+          <em>Trillion Dollar Words</em> (CC BY-NC 4.0). Used for non-commercial evaluation only;
+          no sentences from the dataset are redistributed here.
+          <strong>Loughran–McDonald</strong> dictionary (academic use, not redistributed).
+          <strong>FinBERT</strong> (<code>ProsusAI/finbert</code>, CC BY-NC-SA 4.0, inference
+          only). <strong>DistilRoBERTa</strong> (Apache-2.0). <strong>Qwen3-4B</strong>
+          (Apache-2.0, run locally).
         </p>
       </section>
     </main>
@@ -173,7 +170,7 @@
     <footer class="site-footer">
       <div class="footer-inner">
         <span>CBCE · Non-commercial research · Never monetised</span>
-        <span>Static HTML, CSS &amp; ES modules · Zero external analytics.</span>
+        <span>Static HTML, CSS, and JavaScript · No tracking.</span>
       </div>
     </footer>
 

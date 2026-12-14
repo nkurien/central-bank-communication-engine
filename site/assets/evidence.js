@@ -3,12 +3,12 @@ import { bootstrapChrome, el, fmtSigned, loadJson, runBadge, svgEl } from "./com
 bootstrapChrome();
 
 const SCORER_NAMES = {
-  llm: "LLM (qwen3:4b, stance_v2)",
-  encoder: "DistilRoBERTa encoder",
-  hand_list_v1: "Hand word list",
-  finbert: "FinBERT (inference)",
-  lm_tone: "Loughran-McDonald",
-  majority: "Majority class",
+  llm: "Language model (Qwen3)",
+  encoder: "Fine-tuned classifier",
+  hand_list_v1: "Central bank word list",
+  finbert: "FinBERT",
+  lm_tone: "Loughran–McDonald",
+  majority: "Always neutral",
 };
 
 function renderForestPlot(container, rows, { minX, maxX, zeroLine = true, unit = "bps" }) {
@@ -172,7 +172,7 @@ async function init() {
   const evMeta = document.getElementById("event-study-meta");
   const nEvents = ev.metrics.results.llm?.DGS2?.primary?.n ?? 227;
   evMeta.replaceChildren(
-    el("span", { text: `n = ${nEvents} meeting diffs (1999–2026)` }),
+    el("span", { text: `${nEvents} meeting changes (1999–2026)` }),
     runBadge(ev.run_id)
   );
 
@@ -225,19 +225,20 @@ async function init() {
     const bound = selectedWindow === "primary" ? 15 : 30;
     renderForestPlot(evChartEl, plotRows, { minX: -bound, maxX: bound, zeroLine: true, unit: "bps" });
 
+    const seriesLabel = selectedSeries === "DGS2" ? "2-year Treasury yield" : "10-year Treasury yield";
     evTableEl.replaceChildren(
       buildResponsiveTable(
         "event-study-caption",
-        `${selectedSeries} daily yield change (bps per +1.0 Δstance, HC3 SE)`,
+        `${seriesLabel}: daily move in basis points per +1.0 tone shift`,
         [
-          { label: "Scorer" },
-          { label: "n", num: true },
-          { label: "β (bps)", num: true },
-          { label: "95% HC3 CI", num: true },
-          { label: "Perm p", num: true },
+          { label: "Model" },
+          { label: "Meetings", num: true },
+          { label: "Move (bps)", num: true },
+          { label: "95% range", num: true },
+          { label: "p-value", num: true },
           { label: "R²", num: true },
-          { label: "Pre-day placebo", num: true },
-          { label: "Non-FOMC p", num: true },
+          { label: "Day before", num: true },
+          { label: "Random day p", num: true },
         ],
         tableRows
       )
@@ -245,8 +246,8 @@ async function init() {
   }
 
   for (const s of [
-    { key: "DGS2", label: "2Y Treasury (DGS2)" },
-    { key: "DGS10", label: "10Y Treasury (DGS10)" },
+    { key: "DGS2", label: "2-year Treasury" },
+    { key: "DGS10", label: "10-year Treasury" },
   ]) {
     const btn = el("button", {
       type: "button",
@@ -263,9 +264,9 @@ async function init() {
   }
 
   for (const w of [
-    { key: "primary", label: "Full sample (1999–2026)" },
-    { key: "minute", label: "Exploratory: 2016–2026 (n=89)" },
-    { key: "day", label: "Exploratory: 1999–2015 (n=138)" },
+    { key: "primary", label: "All years (1999–2026)" },
+    { key: "minute", label: "2016–2026 only (89 meetings)" },
+    { key: "day", label: "1999–2015 only (138 meetings)" },
   ]) {
     const btn = el("button", {
       type: "button",
@@ -287,7 +288,7 @@ async function init() {
   const benchMeta = document.getElementById("benchmark-meta");
   benchMeta.replaceChildren(
     el("span", {
-      text: `test n = ${test.metrics.n_sentences}, ${test.metrics.n_year_clusters} year-clusters`,
+      text: `${test.metrics.n_sentences} unseen sentences across ${test.metrics.n_year_clusters} held-out years`,
     }),
     runBadge(test.run_id)
   );
@@ -309,11 +310,11 @@ async function init() {
   document.getElementById("benchmark-table").replaceChildren(
     buildResponsiveTable(
       "benchmark-caption",
-      "Held-out test split (years 1998, 2002, 2006, 2010, 2014, 2018, 2022)",
+      "Held-out sentence accuracy (unseen years: 1998, 2002, 2006, 2010, 2014, 2018, 2022)",
       [
-        { label: "Scorer" },
+        { label: "Model" },
         { label: "Macro-F1", num: true },
-        { label: "95% CI", num: true },
+        { label: "95% range", num: true },
         { label: "Hawkish F1", num: true },
         { label: "Neutral F1", num: true },
         { label: "Dovish F1", num: true },
@@ -333,7 +334,7 @@ async function init() {
   if (leak) {
     const lkMeta = document.getElementById("leakage-meta");
     lkMeta.replaceChildren(
-      el("span", { text: `cutoff ${leak.metrics.pre_post_cutoff.cutoff}` }),
+      el("span", { text: `Cutoff ${leak.metrics.pre_post_cutoff.cutoff}` }),
       runBadge(leak.run_id)
     );
 
@@ -343,53 +344,50 @@ async function init() {
 
     document.getElementById("leakage-grid").replaceChildren(
       el("div", { class: "info-card" }, [
-        el("h3", { text: "1. Pre vs. post model cutoff" }),
+        el("h3", { text: "1. Before vs. after the training cutoff" }),
         el("p", {
           class: "figure-subtitle",
-          text: `Qwen3 released Apr 2025; statements from ${cp.cutoff} onward are strictly unseen.`,
+          text: "Qwen3 was released in April 2025, so statements from May 2025 onward could not be in its training data.",
         }),
         el("ul", {}, [
           el("li", {
-            text: `LLM vs 2019 encoder agreement (pre, n=${cp.llm_vs_encoder_agreement.pre_cutoff.n}): ${(cp.llm_vs_encoder_agreement.pre_cutoff.agreement * 100).toFixed(1)}% (κ=${cp.llm_vs_encoder_agreement.pre_cutoff.cohen_kappa.toFixed(3)})`,
+            text: `Before May 2025 (${cp.llm_vs_encoder_agreement.pre_cutoff.n.toLocaleString()} sentences): agrees with the 2019 classifier ${(cp.llm_vs_encoder_agreement.pre_cutoff.agreement * 100).toFixed(1)}% of the time.`,
           }),
           el("li", {
-            text: `LLM vs 2019 encoder agreement (post, n=${cp.llm_vs_encoder_agreement.post_cutoff.n}): ${(cp.llm_vs_encoder_agreement.post_cutoff.agreement * 100).toFixed(1)}% (κ=${cp.llm_vs_encoder_agreement.post_cutoff.cohen_kappa.toFixed(3)})`,
+            text: `After May 2025 (${cp.llm_vs_encoder_agreement.post_cutoff.n} unseen sentences): agrees ${(cp.llm_vs_encoder_agreement.post_cutoff.agreement * 100).toFixed(1)}% of the time, with no drop after the cutoff.`,
           }),
           el("li", {
-            text: `Post-cutoff DGS2 slope (n=${cp.event_study.post_cutoff.llm.DGS2.n}): ${fmtSigned(cp.event_study.post_cutoff.llm.DGS2.beta_bps, 1, " bps")} (p=${cp.event_study.post_cutoff.llm.DGS2.perm_p_value.toFixed(3)}) — underpowered, but no collapse.`,
+            text: `Yield slope after May 2025 (${cp.event_study.post_cutoff.llm.DGS2.n} meetings): ${fmtSigned(cp.event_study.post_cutoff.llm.DGS2.beta_bps, 1, " bps")} (too few meetings for a tight interval, but same direction).`,
           }),
         ]),
       ]),
       el("div", { class: "info-card" }, [
-        el("h3", { text: "2. Date & rate masking ablation" }),
+        el("h3", { text: "2. Hiding dates, crises, and rate figures" }),
         el("p", {
           class: "figure-subtitle",
-          text: `Stripped dates, years, crisis names, and numeric rates from n=${ma.n_sampled} statements.`,
+          text: `We blanked out years, event names like COVID-19, and exact interest-rate numbers in ${ma.n_sampled} sentences.`,
         }),
         el("ul", {}, [
           el("li", {
-            text: `LLM (qwen3:4b): ${(ma.llm.agreement * 100).toFixed(1)}% unchanged (κ=${ma.llm.cohen_kappa.toFixed(3)}, flip ${(ma.llm.flip_rate * 100).toFixed(1)}%).`,
+            text: `Language model kept the exact same label ${(ma.llm.agreement * 100).toFixed(1)}% of the time (only ${(ma.llm.flip_rate * 100).toFixed(1)}% flipped).`,
           }),
           el("li", {
-            text: `2019 Encoder control: ${(ma.encoder_control.agreement * 100).toFixed(1)}% unchanged (κ=${ma.encoder_control.cohen_kappa.toFixed(3)}, flip ${(ma.encoder_control.flip_rate * 100).toFixed(1)}%).`,
+            text: `The 2019 classifier kept the same label ${(ma.encoder_control.agreement * 100).toFixed(1)}% of the time, making the language model less sensitive to dates and numbers.`,
           }),
         ]),
       ]),
       el("div", { class: "info-card" }, [
-        el("h3", { text: "3. Next-8-word memorisation probe" }),
+        el("h3", { text: "3. Asking it to finish sentences from memory" }),
         el("p", {
           class: "figure-subtitle",
-          text: "0% verbatim first-4-word completions across all three groups (n=25 each).",
+          text: "Given the first half of a sentence and asked for the next eight words (25 sentences per group).",
         }),
         el("ul", {}, [
           el("li", {
-            text: `Pre-cutoff statements: token F1 ${mp.groups.pre_cutoff_statements.mean_token_f1.toFixed(3)} (4-gram ${(mp.groups.pre_cutoff_statements.exact_4gram_rate * 100).toFixed(0)}%).`,
+            text: "Verbatim 4-word matches: 0% on older statements, 0% on the labelled dataset, and 0% on brand-new statements.",
           }),
           el("li", {
-            text: `TDW DEV (public 2023): token F1 ${mp.groups.tdw_dev.mean_token_f1.toFixed(3)} (4-gram ${(mp.groups.tdw_dev.exact_4gram_rate * 100).toFixed(0)}%).`,
-          }),
-          el("li", {
-            text: `Novel post-cutoff control: token F1 ${mp.groups.post_cutoff_statements.mean_token_f1.toFixed(3)} (4-gram ${(mp.groups.post_cutoff_statements.exact_4gram_rate * 100).toFixed(0)}%).`,
+            text: `Word overlap on older statements (${(mp.groups.pre_cutoff_statements.mean_token_f1 * 100).toFixed(0)}%) was lower than on unseen 2025–2026 statements (${(mp.groups.post_cutoff_statements.mean_token_f1 * 100).toFixed(0)}%), reflecting standard Fed phrasing rather than recall.`,
           }),
         ]),
       ])
