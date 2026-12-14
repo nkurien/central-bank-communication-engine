@@ -50,8 +50,8 @@ function rollingAverage(items, key, windowSize) {
 function renderTimelineChart(container, readout, statements, activeScorers, smoothing) {
   container.replaceChildren();
   const W = 940;
-  const H = 370;
-  const M = { top: 28, right: 24, bottom: 38, left: 48 };
+  const H = 376;
+  const M = { top: 34, right: 24, bottom: 38, left: 48 };
   const plotW = W - M.left - M.right;
   const plotH = H - M.top - M.bottom;
 
@@ -84,7 +84,7 @@ function renderTimelineChart(container, readout, statements, activeScorers, smoo
       }),
       svgEl("text", {
         x: (x1 + x2) / 2,
-        y: M.top + 14,
+        y: M.top - 10,
         "text-anchor": "middle",
         fill: "var(--muted)",
         "font-family": "var(--font-mono)",
