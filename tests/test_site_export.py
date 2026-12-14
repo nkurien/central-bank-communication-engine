@@ -293,6 +293,30 @@ def test_live_site_export_never_redistributes_tdw_sentences() -> None:
                     assert item["prev_text"] in stmt_texts
 
 
+def test_select_latest_runs_resolves_dev_calibration_run() -> None:
+    # Arrange
+    conn = _seed_db()
+    cfg = {"split": "s", "scorers": {"llm": LLM_CFG}}
+    metrics = {"scorers": {"llm": {"calibration": {"ece": 0.28, "populated_bins": 2}}}}
+    conn.execute(
+        "INSERT INTO runs VALUES (?, ?, ?, ?, ?)",
+        [
+            "run-dev-cal",
+            "b" * 40,
+            config_hash(cfg),
+            datetime(2026, 12, 14, 2, 0, tzinfo=UTC),
+            canonical_json({"config": cfg, "metrics": metrics}),
+        ],
+    )
+
+    # Act
+    sel = select_latest_runs(conn)
+
+    # Assert
+    assert sel.dev_run_id == "run-dev"
+    assert sel.dev_calibration_run_id == "run-dev-cal"
+
+
 def test_select_latest_runs_refuses_incomplete_db() -> None:
     conn = duckdb.connect(":memory:")
     create_schema(conn)

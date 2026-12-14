@@ -239,11 +239,12 @@ def eval_dev(
     stances: dict[str, list[Stance]] = {}
     confidences: dict[str, list[float]] = {}
     for name, seq in raw_predicted.items():
-        if seq and isinstance(seq[0], StanceScore):
-            stances[name] = [p.stance for p in seq]  # type: ignore[union-attr]
-            confidences[name] = [p.confidence for p in seq]  # type: ignore[union-attr]
+        score_items = [p for p in seq if isinstance(p, StanceScore)]
+        if seq and len(score_items) == len(seq):
+            stances[name] = [p.stance for p in score_items]
+            confidences[name] = [p.confidence for p in score_items]
         else:
-            stances[name] = list(seq)  # type: ignore[arg-type]
+            stances[name] = [p for p in seq if isinstance(p, Stance)]
     metrics = build_metrics(
         [s.stance for s in dev],
         [s.year for s in dev],

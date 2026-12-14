@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14T02:18:29.086762+00:00",
+  "generated_at": "2026-12-14T02:30:59.047290+00:00",
   "bank": "fed",
   "doc_type": "statement",
   "statement_count": 228,
@@ -9,6 +9,7 @@
   "last_date": "2026-10-28",
   "run_ids": {
     "dev_eval": "run-20261102T193544Z-3d84393",
+    "dev_calibration": "run-20261214T022507Z-5e83704",
     "test_eval": "run-20261213T223115Z-dba4eb0",
     "baseline_statement_scores": "run-20261213T232109Z-f2bb05b",
     "llm_statement_scores": "run-20261213T234444Z-41d9679",
@@ -22,6 +23,13 @@
       "git_sha": "3d8439345fb67658abf75c3bafee7f3b313a4482",
       "config_hash": "c06a038b3e42b57bda4db282b69ddb9780d4721acc8e41e99877336e3e57c2db",
       "started_at": "2026-11-02 19:35:44.831814+00"
+    },
+    {
+      "role": "dev_calibration",
+      "run_id": "run-20261214T022507Z-5e83704",
+      "git_sha": "5e83704ecc2b03ef5f0f63a87b8d05930183ae8e",
+      "config_hash": "c06a038b3e42b57bda4db282b69ddb9780d4721acc8e41e99877336e3e57c2db",
+      "started_at": "2026-12-14 02:25:07.041365+00"
     },
     {
       "role": "test_eval",

@@ -4,6 +4,7 @@ bootstrapChrome();
 
 const ROLE_LABELS = {
   dev_eval: "Prompt development (dev split)",
+  dev_calibration: "DEV calibration check (ECE & reliability bins)",
   test_eval: "Held-out accuracy test (7 unseen years)",
   baseline_statement_scores: "Statement scoring (4 baseline models)",
   llm_statement_scores: "Statement scoring (local Qwen3)",

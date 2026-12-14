@@ -31,6 +31,7 @@ class SiteRunSelection:
     llm_score_run_id: str
     event_study_run_id: str
     leakage_run_id: str | None
+    dev_calibration_run_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,18 @@ def verify_run_consistency(runs_by_id: dict[str, dict[str, Any]], sel: SiteRunSe
                 f"expected {sel.llm_score_run_id!r}"
             )
 
+    if sel.dev_calibration_run_id:
+        if sel.dev_calibration_run_id not in runs_by_id:
+            raise ValueError(f"calibration run {sel.dev_calibration_run_id!r} not found in runs")
+        cal_llm = runs_by_id[sel.dev_calibration_run_id]["config"].get("scorers", {}).get("llm")
+        if isinstance(cal_llm, dict):
+            for field in ("model", "model_version", "prompt_version", "prompt_sha256"):
+                if cal_llm.get(field) != test_llm[field]:
+                    raise ValueError(
+                        f"LLM mismatch between test run ({sel.test_run_id}) and calibration run "
+                        f"({sel.dev_calibration_run_id}) on {field}"
+                    )
+
 
 def select_latest_runs(conn: duckdb.DuckDBPyConnection) -> SiteRunSelection:
     """Resolve and validate the recorded runs for each stage from the `runs` ledger.
@@ -126,6 +139,7 @@ def select_latest_runs(conn: duckdb.DuckDBPyConnection) -> SiteRunSelection:
 
     test_runs: list[str] = []
     dev_id: str | None = None
+    dev_cal_id: str | None = None
     baseline_score_id: str | None = None
     llm_score_id: str | None = None
     event_study_id: str | None = None
@@ -148,6 +162,9 @@ def select_latest_runs(conn: duckdb.DuckDBPyConnection) -> SiteRunSelection:
             leakage_id = r["run_id"]
         elif "split" in cfg and "scorers" in cfg:
             dev_id = r["run_id"]
+            scorers_m = r["metrics"].get("scorers", {})
+            if any(isinstance(v, dict) and "calibration" in v for v in scorers_m.values()):
+                dev_cal_id = r["run_id"]
 
     if len(test_runs) > 1:
         raise ValueError(
@@ -183,6 +200,7 @@ def select_latest_runs(conn: duckdb.DuckDBPyConnection) -> SiteRunSelection:
         llm_score_run_id=llm_score_id,
         event_study_run_id=event_study_id,
         leakage_run_id=leakage_id,
+        dev_calibration_run_id=dev_cal_id if dev_cal_id != dev_id else None,
     )
     verify_run_consistency(runs_by_id, sel)
     return sel
@@ -433,6 +451,7 @@ def export_site_data(
         meta
         for meta in (
             run_meta("dev_eval", sel.dev_run_id),
+            run_meta("dev_calibration", sel.dev_calibration_run_id),
             run_meta("test_eval", sel.test_run_id),
             run_meta("baseline_statement_scores", sel.baseline_score_run_id),
             run_meta("llm_statement_scores", sel.llm_score_run_id),
@@ -453,6 +472,7 @@ def export_site_data(
         "last_date": timeline_items[-1]["date"],
         "run_ids": {
             "dev_eval": sel.dev_run_id,
+            "dev_calibration": sel.dev_calibration_run_id,
             "test_eval": sel.test_run_id,
             "baseline_statement_scores": sel.baseline_score_run_id,
             "llm_statement_scores": sel.llm_score_run_id,
