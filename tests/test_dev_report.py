@@ -322,3 +322,21 @@ def test_llm_settings_are_part_of_the_run_config_hash(changed: dict[str, object]
     # Assert
     assert original != altered
     assert original != config_hash(dev_config(include_encoder=False))
+
+
+def test_build_metrics_and_table_include_calibration_when_confidences_supplied() -> None:
+    # Arrange
+    data = sentences(36)
+    truth = [s.stance for s in data]
+    years = [s.year for s in data]
+    predicted = {"perfect": list(truth), "neutral": [N] * len(truth)}
+    confidences = {"perfect": [1.0] * len(truth), "neutral": [0.95] * len(truth)}
+
+    # Act
+    metrics = build_metrics(truth, years, predicted, confidences=confidences, n_resamples=50)
+    table = format_table(metrics)
+
+    # Assert
+    assert metrics["scorers"]["perfect"]["calibration"]["ece"] == pytest.approx(0.0)
+    assert metrics["scorers"]["neutral"]["calibration"]["populated_bins"] == 1
+    assert "calibration (ECE, 10 equal-width bins):" in table

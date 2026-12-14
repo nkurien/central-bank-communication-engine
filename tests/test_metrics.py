@@ -81,34 +81,45 @@ def test_invalid_input_raises(truth: list[Stance], predicted: list[Stance]) -> N
         evaluate(truth, predicted)
 
 
-def test_calibration_perfect_reliability_has_zero_ece() -> None:
-    # 2 predictions at 0.5 (1 right -> 0.5 accuracy) and 2 at 1.0 (both right -> 1.0 accuracy).
-    truth = [H, H, D, N]
-    predicted = [H, D, D, N]
-    confidences = [0.5, 0.5, 1.0, 1.0]
+@pytest.mark.parametrize(
+    ("truth", "predicted", "confidences", "expected_ece", "expected_bins"),
+    [
+        pytest.param(
+            [H, H, D, N],
+            [H, D, D, N],
+            [0.5, 0.5, 1.0, 1.0],
+            0.0,
+            [(0.5, 0.6, 2, 0.5), (0.9, 1.0, 2, 1.0)],
+            id="perfect_reliability",
+        ),
+        pytest.param(
+            [H, H, D, N],
+            [H, N, D, H],
+            [0.95, 0.95, 0.95, 0.95],
+            0.45,
+            [(0.9, 1.0, 4, 0.5)],
+            id="overconfident_coarse_bin",
+        ),
+    ],
+)
+def test_calibration_bins_and_ece(
+    truth: list[Stance],
+    predicted: list[Stance],
+    confidences: list[float],
+    expected_ece: float,
+    expected_bins: list[tuple[float, float, int, float]],
+) -> None:
+    # Arrange: worked reliability examples above
 
+    # Act
     report = calibration(truth, predicted, confidences, n_bins=10)
 
-    assert report.n == 4
-    assert report.ece == pytest.approx(0.0)
-    assert [(b.low, b.high, b.count, b.accuracy) for b in report.bins] == [
-        (0.5, 0.6, 2, pytest.approx(0.5)),
-        (0.9, 1.0, 2, pytest.approx(1.0)),
-    ]
-
-
-def test_calibration_detects_overconfident_coarse_predictions() -> None:
-    # Every prediction rated 0.95, only half are right -> ECE = 0.45 in one populated bin.
-    truth = [H, H, D, N]
-    predicted = [H, N, D, H]
-    confidences = [0.95, 0.95, 0.95, 0.95]
-
-    report = calibration(truth, predicted, confidences, n_bins=10)
-
-    assert len(report.bins) == 1
-    assert report.bins[0].mean_confidence == pytest.approx(0.95)
-    assert report.bins[0].accuracy == pytest.approx(0.5)
-    assert report.ece == pytest.approx(0.45)
+    # Assert
+    assert report.n == len(truth)
+    assert report.ece == pytest.approx(expected_ece)
+    assert [(b.low, b.high, b.count, pytest.approx(b.accuracy)) for b in report.bins] == (
+        expected_bins
+    )
 
 
 @pytest.mark.parametrize(
@@ -123,5 +134,8 @@ def test_calibration_detects_overconfident_coarse_predictions() -> None:
 def test_calibration_rejects_invalid_inputs(
     truth: list[Stance], predicted: list[Stance], confidences: list[float]
 ) -> None:
+    # Arrange: invalid calibration inputs
+
+    # Act / Assert
     with pytest.raises(ValueError):
         calibration(truth, predicted, confidences)

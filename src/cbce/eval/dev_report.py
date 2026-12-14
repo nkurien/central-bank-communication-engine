@@ -15,7 +15,7 @@ import duckdb
 from cbce.eval.bootstrap import BOOTSTRAP_SEED, bootstrap_macro_f1
 from cbce.eval.crossval import out_of_fold_predictions
 from cbce.eval.labelled import LABELLED_FILES, LabelledSentence, load_labelled
-from cbce.eval.metrics import evaluate
+from cbce.eval.metrics import calibration, evaluate
 from cbce.eval.splits import SPLIT_NAME
 from cbce.scoring import encoder
 from cbce.scoring.base import ScoreInput
@@ -24,13 +24,16 @@ from cbce.scoring.finbert import FINBERT_MODEL, FINBERT_REVISION, FinBertScorer
 from cbce.scoring.llm import LLMScorer
 from cbce.scoring.majority import MajorityScorer
 from cbce.store.runs import DirtyTreeError, canonical_json, git_state, new_run_id, record_run
-from cbce.store.schema import Run, Stance
+from cbce.store.schema import Run, Stance, StanceScore
 
 HAND_LIST = Path("config/dictionaries/hand_list_v1.txt")
 N_RESAMPLES = 2000
 CV_FOLDS = 5
 
-Predict = Callable[[Sequence[LabelledSentence], str], dict[str, list[Stance]]]
+Predict = Callable[
+    [Sequence[LabelledSentence], str],
+    Mapping[str, Sequence[Stance] | Sequence[StanceScore]],
+]
 
 
 def dev_config(
@@ -65,13 +68,14 @@ def build_metrics(
     years: Sequence[int],
     predicted: Mapping[str, Sequence[Stance]],
     *,
+    confidences: Mapping[str, Sequence[float]] | None = None,
     n_resamples: int = N_RESAMPLES,
 ) -> dict[str, Any]:
     per_scorer, differences = bootstrap_macro_f1(truth, predicted, years, n_resamples=n_resamples)
     scorers = {}
     for name, interval in per_scorer.items():
         report = evaluate(truth, predicted[name])
-        scorers[name] = {
+        entry: dict[str, Any] = {
             "macro_f1": interval.estimate,
             "ci_low": interval.low,
             "ci_high": interval.high,
@@ -80,6 +84,14 @@ def build_metrics(
                 for label, m in report.per_class.items()
             },
         }
+        if confidences and name in confidences:
+            cal = calibration(truth, predicted[name], confidences[name])
+            entry["calibration"] = {
+                "ece": cal.ece,
+                "populated_bins": len(cal.bins),
+                "bins": [asdict(b) for b in cal.bins],
+            }
+        scorers[name] = entry
     return {
         "n_sentences": len(truth),
         "n_year_clusters": len(set(years)),
@@ -106,6 +118,13 @@ def format_table(metrics: Mapping[str, Any], *, split: str = "dev") -> str:
         verdict = "excludes 0" if d["ci_low"] > 0 or d["ci_high"] < 0 else "includes 0"
         interval = f"[{d['ci_low']:+.3f}, {d['ci_high']:+.3f}]"
         lines.append(f"  {pair:28s} {d['estimate']:+.3f}  {interval}  {verdict}")
+    calibrated = [(n, m["calibration"]) for n, m in ranked if "calibration" in m]
+    if calibrated:
+        lines.append("calibration (ECE, 10 equal-width bins):")
+        for name, cal in calibrated:
+            lines.append(
+                f"  {name:13s} ECE {cal['ece']:.3f}  ({cal['populated_bins']} populated bins)"
+            )
     return "\n".join(lines)
 
 
@@ -166,7 +185,9 @@ def real_predictions(
 ) -> Predict:
     """Predictions from every real scorer for the given dev sentences."""
 
-    def predict(dev: Sequence[LabelledSentence], run_id: str) -> dict[str, list[Stance]]:
+    def predict(
+        dev: Sequence[LabelledSentence], run_id: str
+    ) -> dict[str, list[Stance] | list[StanceScore]]:
         items = [ScoreInput(s.sentence_id, s.text) for s in dev]
         scorers = [
             MajorityScorer.fit(s.stance for s in dev),
@@ -176,8 +197,8 @@ def real_predictions(
         ]
         if llm is not None:
             scorers.append(llm)
-        predicted = {
-            scorer.name: [p.stance for p in scorer.score(items, run_id)] for scorer in scorers
+        predicted: dict[str, list[Stance] | list[StanceScore]] = {
+            scorer.name: list(scorer.score(items, run_id)) for scorer in scorers
         }
         if llm is not None and llm.excluded:
             # Every attempt is cached, so rerunning after the policy is settled costs nothing.
@@ -214,7 +235,20 @@ def eval_dev(
     run_id = new_run_id(state.sha, started_at)
 
     dev = load_labelled(raw_root, "dev", files=dict(labelled_files))
-    predicted = predict(dev, run_id)
-    metrics = build_metrics([s.stance for s in dev], [s.year for s in dev], predicted)
+    raw_predicted = predict(dev, run_id)
+    stances: dict[str, list[Stance]] = {}
+    confidences: dict[str, list[float]] = {}
+    for name, seq in raw_predicted.items():
+        if seq and isinstance(seq[0], StanceScore):
+            stances[name] = [p.stance for p in seq]  # type: ignore[union-attr]
+            confidences[name] = [p.confidence for p in seq]  # type: ignore[union-attr]
+        else:
+            stances[name] = list(seq)  # type: ignore[arg-type]
+    metrics = build_metrics(
+        [s.stance for s in dev],
+        [s.year for s in dev],
+        stances,
+        confidences=confidences or None,
+    )
     run = record_run(conn, repo, run_id, config, metrics, started_at, state.sha) if record else None
     return metrics, run
