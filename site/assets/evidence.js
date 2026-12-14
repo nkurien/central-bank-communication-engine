@@ -118,9 +118,6 @@ function renderForestPlot(container, rows, { minX, maxX, zeroLine = true, unit =
 
 function buildResponsiveTable(captionId, captionText, headers, rows) {
   const table = el("table", { class: "data-table" });
-  headers.forEach((h, idx) => {
-    table.style.setProperty(`--label-${idx + 1}`, JSON.stringify(h.label));
-  });
 
   table.append(
     el("caption", { id: captionId, text: captionText }),
@@ -143,7 +140,11 @@ function buildResponsiveTable(captionId, captionText, headers, rows) {
           cells.map((cell, idx) =>
             idx === 0
               ? el("th", { scope: "row", text: cell })
-              : el("td", { class: headers[idx].num ? "num mono" : "", text: cell })
+              : el("td", {
+                  class: headers[idx].num ? "num mono" : "",
+                  "data-label": headers[idx].label,
+                  text: cell,
+                })
           )
         )
       )
@@ -197,11 +198,14 @@ async function init() {
   function renderCallout() {
     const results = ev.metrics.results;
     const order = ["llm", "encoder", "hand_list_v1", "finbert", "lm_tone"];
+    const presentDgs2 = order.filter((sc) => results[sc]?.DGS2?.primary);
     const llmFull = results.llm?.DGS2?.primary;
-    const allCross2y = order.every((sc) => {
-      const p = results[sc]?.DGS2?.primary;
-      return !p || (p.ci_low_bps <= 0 && p.ci_high_bps >= 0);
-    });
+    const allCross2y =
+      presentDgs2.length > 0 &&
+      presentDgs2.every((sc) => {
+        const p = results[sc].DGS2.primary;
+        return p.ci_low_bps <= 0 && p.ci_high_bps >= 0;
+      });
 
     let totalTests = 0;
     const nominalHits = [];
@@ -227,10 +231,13 @@ async function init() {
     nominalHits.sort((a, b) => a.p - b.p);
     const minP = nominalHits.length > 0 ? nominalHits[0].p : null;
     const bonf = minP !== null ? Math.min(1, minP * totalTests) : null;
+    const expectedChance = (totalTests * 0.05).toFixed(1);
 
     const leadText = llmFull
       ? `Across ${llmFull.n} meeting-to-meeting changes, ${
-          allCross2y ? "all five 95% intervals on 2-year yields cross zero" : "results vary across models"
+          allCross2y
+            ? `all ${presentDgs2.length} 95% intervals on 2-year yields cross zero`
+            : "results vary across models"
         } (language model: ${fmtSigned(llmFull.beta_bps, 1, " bps")}, 95% range ${fmtSigned(llmFull.ci_low_bps, 1)} to ${fmtSigned(llmFull.ci_high_bps, 1)}, p = ${llmFull.perm_p_value.toFixed(2)}).`
       : "No full-sample event study rows available.";
 
@@ -247,8 +254,8 @@ async function init() {
     if (nominalHits.length > 0) {
       children.push(
         el("p", {
-          style: "margin-block-start: 0.55rem",
-          text: `Across ${totalTests} exploratory comparisons (2 maturities × 3 windows × 5 models, split post hoc at 2016 where exact release timestamps begin), ${nominalHits.length} cells have nominal permutation p < 0.05:`,
+          class: "callout-sub",
+          text: `Across ${totalTests} exploratory comparisons (2 maturities × 3 windows × ${presentDgs2.length} models, split post hoc at 2016 where exact release timestamps begin), ${nominalHits.length} cells have nominal permutation p < 0.05:`,
         }),
         el(
           "ul",
@@ -260,7 +267,7 @@ async function init() {
           )
         ),
         el("p", {
-          text: `With ${totalTests} tests, 1–2 false positives are expected by chance, and even p = ${minP.toFixed(3)} does not survive multiple-testing correction (~${bonf.toFixed(2)} Bonferroni-adjusted).`,
+          text: `With ${totalTests} tests, about ${expectedChance} false positives are expected by chance at p < 0.05, and even p = ${minP.toFixed(3)} does not survive multiple-testing correction (~${bonf.toFixed(2)} Bonferroni-adjusted).`,
         })
       );
     }

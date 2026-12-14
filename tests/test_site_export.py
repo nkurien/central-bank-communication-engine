@@ -167,6 +167,20 @@ def test_select_latest_runs_refuses_mismatched_prompt_hash() -> None:
         select_latest_runs(conn)
 
 
+def test_select_latest_runs_fails_closed_on_missing_llm_or_event_lineage() -> None:
+    conn = _seed_db(llm_score_cfg={"model": "qwen3:4b"})  # missing prompt_sha256, etc.
+    with pytest.raises(ValueError, match="missing required LLM config field"):
+        select_latest_runs(conn)
+
+    conn2 = _seed_db()
+    conn2.execute(
+        "UPDATE runs SET metrics_json = ? WHERE run_id = 'run-events'",
+        [canonical_json({"config": {"kind": "event_study"}, "metrics": {}})],
+    )
+    with pytest.raises(ValueError, match="do not match exported score runs"):
+        select_latest_runs(conn2)
+
+
 def test_export_site_data_writes_sharded_redlines_and_unique_topic_counts(tmp_path: Path) -> None:
     conn = _seed_db()
     out = tmp_path / "data"
@@ -210,7 +224,7 @@ def test_exported_bundle_never_redistributes_labelled_sentences(tmp_path: Path) 
     out = tmp_path / "data"
     export_site_data(conn, out, now=lambda: NOW)
 
-    # Synthetic TDW sentences that must never leak into exported JSON.
+    # Verify exported files contain zero synthetic labelled sentences.
     forbidden = [
         "Some participants noted that inflation expectations had drifted noticeably.",
         "Several members judged that a faster pace of tightening might become appropriate.",
@@ -219,21 +233,51 @@ def test_exported_bundle_never_redistributes_labelled_sentences(tmp_path: Path) 
     for sentence in forbidden:
         assert sentence not in all_exported
 
-    # If the real exported site and raw TDW parquet exist locally, verify zero real sentences leak.
+    # Scan EVERY exported JSON file in site/data/ against BOTH dev and test splits of TDW
+    # whenever the local raw parquet files are present.
     repo_root = Path(__file__).parent.parent
     raw_root = repo_root / "data" / "raw"
     site_data = repo_root / "site" / "data"
-    if raw_root.exists() and (site_data / "evidence.json").exists():
+    db_path = repo_root / "data" / "processed" / "cbce.duckdb"
+    if raw_root.exists() and (site_data / "manifest.json").exists():
         from cbce.eval.labelled import LABELLED_FILES, load_labelled
         from cbce.store import raw
 
         if all(raw.raw_path(raw_root, d).exists() for d in LABELLED_FILES.values()):
-            dev_texts = {s.text for s in load_labelled(raw_root, "dev") if len(s.text) >= 40}
-            evidence_blob = (site_data / "evidence.json").read_text()
-            manifest_blob = (site_data / "manifest.json").read_text()
-            for text in dev_texts:
-                assert text not in evidence_blob
-                assert text not in manifest_blob
+            dev_rows = load_labelled(raw_root, "dev")
+            test_rows = load_labelled(raw_root, "test", frozen_run_id="licence-audit")
+            all_tdw = {s.text for s in (*dev_rows, *test_rows) if len(s.text) >= 30}
+
+            # 1. Non-redline JSON files must contain ZERO TDW sentences at all.
+            for name in ("manifest.json", "evidence.json", "timeline.json", "redlines_index.json"):
+                blob = (site_data / name).read_text()
+                for text in all_tdw:
+                    assert text not in blob, f"labelled sentence leaked into {name}"
+
+            # 2. Every text field in every redline shard must come verbatim from public Fed
+            # statement sentences in `documents`, never from TDW.
+            if db_path.exists():
+                ro = duckdb.connect(str(db_path), read_only=True)
+                stmt_texts = {
+                    r[0]
+                    for r in ro.execute(
+                        """
+                        SELECT DISTINCT s.text FROM sentences s
+                        JOIN documents d ON d.doc_id = s.doc_id
+                        WHERE d.bank = 'fed' AND d.doc_type = 'statement'
+                        """
+                    ).fetchall()
+                }
+                shards = sorted((site_data / "redlines").glob("*.json"))
+                assert shards
+                for path in shards:
+                    data = json.loads(path.read_text())
+                    for stmt in data["statements"]:
+                        for item in stmt["items"]:
+                            if item["curr_text"] is not None:
+                                assert item["curr_text"] in stmt_texts
+                            if item["prev_text"] is not None:
+                                assert item["prev_text"] in stmt_texts
 
 
 def test_select_latest_runs_refuses_incomplete_db() -> None:

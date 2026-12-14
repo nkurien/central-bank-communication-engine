@@ -23,7 +23,6 @@ async function init() {
     { label: "Config hash" },
     { label: "Recorded (UTC)" },
   ];
-  headers.forEach((h, i) => table.style.setProperty(`--label-${i + 1}`, JSON.stringify(h.label)));
 
   table.append(
     el("caption", {
@@ -46,10 +45,18 @@ async function init() {
         const isHit = targetRun && r.run_id === targetRun;
         return el("tr", { id: r.run_id, class: isHit ? "is-highlighted" : "" }, [
           el("th", { scope: "row", class: "mono", text: r.run_id }),
-          el("td", { text: ROLE_LABELS[r.role] || r.role }),
-          el("td", { class: "mono", text: r.git_sha.slice(0, 10) }),
-          el("td", { class: "mono", text: r.config_hash.slice(0, 14) }),
-          el("td", { class: "mono", text: r.started_at.slice(0, 19).replace("T", " ") }),
+          el("td", { "data-label": "Stage", text: ROLE_LABELS[r.role] || r.role }),
+          el("td", { "data-label": "Git SHA", class: "mono", text: r.git_sha.slice(0, 10) }),
+          el("td", {
+            "data-label": "Config hash",
+            class: "mono",
+            text: r.config_hash.slice(0, 14),
+          }),
+          el("td", {
+            "data-label": "Recorded (UTC)",
+            class: "mono",
+            text: r.started_at.slice(0, 19).replace("T", " "),
+          }),
         ]);
       })
     )

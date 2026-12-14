@@ -4,14 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <script>
-      try {
-        var s = localStorage.getItem("color-scheme");
-        if (s === "light" || s === "dark") {
-          document.querySelector('meta[name="color-scheme"]').content = s;
-        }
-      } catch (e) {}
-    </script>
+    <script src="assets/theme-init.js"></script>
     <title>Evidence — CBCE</title>
     <meta
       name="description"
@@ -103,7 +96,7 @@
             <span id="event-study-meta" class="figure-meta"></span>
           </p>
         </div>
-        <div id="event-study-table" style="margin-block-start: 1rem"></div>
+        <div id="event-study-table" class="table-gap"></div>
       </section>
 
       <section class="figure-panel" aria-labelledby="bench-heading">
@@ -127,7 +120,7 @@
             <span id="benchmark-meta" class="figure-meta"></span>
           </p>
         </div>
-        <div id="benchmark-table" style="margin-block-start: 1rem"></div>
+        <div id="benchmark-table" class="table-gap"></div>
       </section>
 
       <section class="figure-panel" aria-labelledby="leakage-heading">

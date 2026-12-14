@@ -66,37 +66,52 @@ def _load_runs(conn: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
 
 
 def verify_run_consistency(runs_by_id: dict[str, dict[str, Any]], sel: SiteRunSelection) -> None:
-    """Verify that the selected runs share the same frozen LLM prompt/weights and lineage."""
+    """Verify that the selected runs share the same frozen LLM prompt/weights and lineage.
+
+    Fails closed: missing LLM config fields, missing `score_run_ids`, or missing leakage run
+    references are refused rather than silently skipped.
+    """
     test_cfg = runs_by_id[sel.test_run_id]["config"]
     llm_score_cfg = runs_by_id[sel.llm_score_run_id]["config"]
     event_cfg = runs_by_id[sel.event_study_run_id]["config"]
 
     test_llm = test_cfg.get("scorers", {}).get("llm")
     score_llm = llm_score_cfg.get("scorers", {}).get("llm")
-    if test_llm and score_llm:
-        for field in ("model", "model_version", "prompt_version", "prompt_sha256"):
-            if test_llm.get(field) != score_llm.get(field):
-                raise ValueError(
-                    f"LLM mismatch between test run ({sel.test_run_id}) and statement score run "
-                    f"({sel.llm_score_run_id}) on {field}: "
-                    f"{test_llm.get(field)!r} != {score_llm.get(field)!r}"
-                )
+    if not isinstance(test_llm, dict) or not isinstance(score_llm, dict):
+        raise ValueError(
+            f"both test run ({sel.test_run_id}) and LLM score run ({sel.llm_score_run_id}) "
+            "must record a scorers.llm configuration"
+        )
+    for field in ("model", "model_version", "prompt_version", "prompt_sha256"):
+        if not test_llm.get(field) or not score_llm.get(field):
+            raise ValueError(
+                f"missing required LLM config field {field!r} in test run ({sel.test_run_id}) "
+                f"or score run ({sel.llm_score_run_id})"
+            )
+        if test_llm[field] != score_llm[field]:
+            raise ValueError(
+                f"LLM mismatch between test run ({sel.test_run_id}) and statement score run "
+                f"({sel.llm_score_run_id}) on {field}: "
+                f"{test_llm[field]!r} != {score_llm[field]!r}"
+            )
 
-    ev_score_runs = set(event_cfg.get("score_run_ids", []))
+    ev_score_runs = set(event_cfg.get("score_run_ids") or [])
     expected_score_runs = {sel.baseline_score_run_id, sel.llm_score_run_id}
-    if ev_score_runs and not expected_score_runs.issubset(ev_score_runs):
+    if not ev_score_runs or not expected_score_runs.issubset(ev_score_runs):
         raise ValueError(
             f"event study run ({sel.event_study_run_id}) used {sorted(ev_score_runs)}, "
             f"which do not match exported score runs {sorted(expected_score_runs)}"
         )
 
-    if sel.leakage_run_id and sel.leakage_run_id in runs_by_id:
+    if sel.leakage_run_id:
+        if sel.leakage_run_id not in runs_by_id:
+            raise ValueError(f"leakage run {sel.leakage_run_id!r} not found in runs")
         lk_cfg = runs_by_id[sel.leakage_run_id]["config"]
         lk_llm_run = lk_cfg.get("llm_score_run_id")
-        if lk_llm_run and lk_llm_run != sel.llm_score_run_id:
+        if not lk_llm_run or lk_llm_run != sel.llm_score_run_id:
             raise ValueError(
-                f"leakage run ({sel.leakage_run_id}) references {lk_llm_run}, "
-                f"not {sel.llm_score_run_id}"
+                f"leakage run ({sel.leakage_run_id}) references {lk_llm_run!r}, "
+                f"expected {sel.llm_score_run_id!r}"
             )
 
 

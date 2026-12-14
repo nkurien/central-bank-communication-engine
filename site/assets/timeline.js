@@ -50,7 +50,6 @@ function rollingAverage(items, key, windowSize) {
 
 function buildTable(captionId, captionText, headers, rows) {
   const table = el("table", { class: "data-table" });
-  headers.forEach((h, i) => table.style.setProperty(`--label-${i + 1}`, JSON.stringify(h.label)));
   table.append(
     el("caption", { id: captionId, text: captionText }),
     el(
@@ -72,7 +71,11 @@ function buildTable(captionId, captionText, headers, rows) {
           cells.map((cell, idx) =>
             idx === 0
               ? el("th", { scope: "row", text: cell })
-              : el("td", { class: headers[idx].num ? "num mono" : "", text: cell })
+              : el("td", {
+                  class: headers[idx].num ? "num mono" : "",
+                  "data-label": headers[idx].label,
+                  text: cell,
+                })
           )
         )
       )
@@ -522,7 +525,7 @@ async function init() {
           redraw();
         },
       },
-      [el("span", { class: "swatch", style: `background:${sc.color}` }), sc.label]
+      [el("span", { class: `swatch swatch-${sc.key}` }), sc.label]
     );
     scorerBar.append(btn);
   }

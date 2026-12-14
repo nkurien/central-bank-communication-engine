@@ -613,6 +613,27 @@ h3 {
   flex-shrink: 0;
 }
 
+.swatch-llm {
+  background: var(--hawk);
+}
+.swatch-encoder {
+  background: var(--dove);
+}
+.swatch-hand_list_v1 {
+  background: var(--amber);
+}
+.swatch-finbert {
+  background: var(--plum);
+}
+
+.table-gap {
+  margin-block-start: 1rem;
+}
+
+.callout-sub {
+  margin-block-start: 0.55rem;
+}
+
 .chart-frame {
   background: var(--surface);
   border: 1px solid var(--rule);
@@ -805,43 +826,8 @@ h3 {
     text-align: end;
   }
 
-  .data-table td:nth-child(2)::before {
-    content: var(--label-2) ": ";
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    color: var(--muted);
-    text-align: start;
-  }
-  .data-table td:nth-child(3)::before {
-    content: var(--label-3) ": ";
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    color: var(--muted);
-    text-align: start;
-  }
-  .data-table td:nth-child(4)::before {
-    content: var(--label-4) ": ";
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    color: var(--muted);
-    text-align: start;
-  }
-  .data-table td:nth-child(5)::before {
-    content: var(--label-5) ": ";
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    color: var(--muted);
-    text-align: start;
-  }
-  .data-table td:nth-child(6)::before {
-    content: var(--label-6) ": ";
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    color: var(--muted);
-    text-align: start;
-  }
-  .data-table td:nth-child(7)::before {
-    content: var(--label-7) ": ";
+  .data-table td[data-label]::before {
+    content: attr(data-label) ": ";
     font-family: var(--font-mono);
     font-size: 0.72rem;
     color: var(--muted);
